@@ -41,8 +41,17 @@ final class CrashReportingTests: XCTestCase {
 
     // MARK: Exception path
 
+    private func prepare(_ url: URL) {
+        CrashWatcher.prepare(markerURL: url, device: device(), image: nil)
+    }
+
+    private func writeSignal(_ sig: Int32) {
+        CrashWatcher.writeSignalMarker(sig, pc: 0, fp: 0, stackLow: 0, stackHigh: 0)
+    }
+
     func testExceptionHandlerWritesNameWithoutReason() {
         let url = tempMarker()
+        prepare(url)
         let exception = NSException(name: .rangeException,
                                     reason: "secret user content",
                                     userInfo: ["path": "/Users/someone/private.txt"])
@@ -51,18 +60,23 @@ final class CrashReportingTests: XCTestCase {
         let raw = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
         XCTAssertFalse(raw.contains("secret user content"))
         XCTAssertFalse(raw.contains("private.txt"))
-        XCTAssertEqual(CrashMarkerStore.consume(at: url),
-                       CrashMarker(kind: .exception, name: "NSRangeException", code: 0))
+        let marker = CrashMarkerStore.consume(at: url)
+        XCTAssertEqual(marker?.kind, .exception)
+        XCTAssertEqual(marker?.name, "NSRangeException")
+        XCTAssertEqual(marker?.code, 0)
     }
 
     // MARK: Signal path (writer only; raising real signals would kill the test runner)
 
     func testSignalMarkerWriterWritesSignalName() {
         let url = tempMarker()
-        CrashWatcher.writeSignalMarker(SIGSEGV, to: url)
+        prepare(url)
+        writeSignal(SIGSEGV)
 
-        XCTAssertEqual(CrashMarkerStore.consume(at: url),
-                       CrashMarker(kind: .signal, name: "SIGSEGV", code: Int(SIGSEGV)))
+        let marker = CrashMarkerStore.consume(at: url)
+        XCTAssertEqual(marker?.kind, .signal)
+        XCTAssertEqual(marker?.name, "SIGSEGV")
+        XCTAssertEqual(marker?.code, Int(SIGSEGV))
     }
 
     /// An uncaught exception ends in abort(), and the SIGABRT that follows
@@ -70,12 +84,14 @@ final class CrashReportingTests: XCTestCase {
     /// Umami as SIGABRT.
     func testSignalAfterExceptionKeepsTheExceptionName() {
         let url = tempMarker()
+        prepare(url)
         let exception = NSException(name: .invalidArgumentException, reason: nil, userInfo: nil)
         CrashWatcher.handleException(exception, markerURL: url)
-        CrashWatcher.writeSignalMarker(SIGABRT, to: url)
+        writeSignal(SIGABRT)
 
-        XCTAssertEqual(CrashMarkerStore.consume(at: url),
-                       CrashMarker(kind: .exception, name: "NSInvalidArgumentException", code: 0))
+        let marker = CrashMarkerStore.consume(at: url)
+        XCTAssertEqual(marker?.kind, .exception)
+        XCTAssertEqual(marker?.name, "NSInvalidArgumentException")
     }
 
     // MARK: Client integration

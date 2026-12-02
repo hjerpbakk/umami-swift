@@ -2,6 +2,12 @@
 
 Notable changes for anyone using umami-swift, newest first. The project follows [semantic versioning](https://semver.org/), so a new major version is the only place to expect a breaking change.
 
+## 1.8.0 - 2026-12-02
+
+- Crash reports now say where the app crashed. The `error_app_crashed` event carries the last screen (as its page and as `last_screen`), the `app_version` and `build` that crashed instead of the ones running at the next launch, the app binary's UUID as `crash_image`, and up to eight code offsets inside it as `crash_frames`. `scripts/symbolicate.sh` turns the offsets into function names, files and lines with the release's dSYM.
+- Signal handlers are installed with `sigaction`, so the handler can read the crashing thread's registers.
+- The App Store privacy questionnaire section adds Diagnostics, Crash Data.
+
 ## 1.7.1 - 2026-12-02
 
 - watchOS no longer installs the fatal signal handlers. On an Apple Watch SE with watchOS 26.6.1, the `signal()` call trapped inside libc at launch, so every launch of the Olsen watch app crashed in `Umami.configure`. The watch still reports uncaught exceptions.

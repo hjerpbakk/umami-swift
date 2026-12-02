@@ -58,11 +58,18 @@ final class UmamiClient {
         guard let crashMarkerURL,
               let marker = CrashMarkerStore.consume(at: crashMarkerURL),
               isEnabled else { return }
-        enqueue(Event(name: "error_app_crashed", data: [
+        var data: [String: AnalyticsValue] = [
             "error_type": .string(marker.name),
             "error_domain": .string(marker.kind.rawValue),
             "error_code": .int(marker.code)
-        ]))
+        ]
+        // The version that crashed, not the one running now after an update.
+        if let version = marker.appVersion { data["app_version"] = .string(version) }
+        if let build = marker.build { data["build"] = .string(build) }
+        if let screen = marker.screen { data["last_screen"] = .string(screen) }
+        if let image = marker.image { data["crash_image"] = .string(image) }
+        if !marker.frames.isEmpty { data["crash_frames"] = .string(CrashMarker.format(marker.frames)) }
+        enqueue(Event(name: "error_app_crashed", url: marker.screen, data: data))
     }
 
     func track(_ name: String, _ data: [String: AnalyticsValue] = [:]) {
@@ -80,6 +87,7 @@ final class UmamiClient {
     /// which is what the dashboard's Overview tab counts.
     func screen(_ name: String, _ data: [String: AnalyticsValue] = [:]) {
         let path = name.hasPrefix("/") ? name : "/" + name
+        CrashWatcher.noteScreen(path)
         let title = path == "/" ? nil : String(path.dropFirst())
         enqueue(Event(name: nil, url: path, title: title, data: data))
     }

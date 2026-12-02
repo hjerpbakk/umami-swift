@@ -27,8 +27,9 @@ public enum Umami {
                                    batchSize: 20)
         // 1.0 and 1.1 stored a persistent install id; updating removes it.
         VisitorID.removeLegacyInstallId()
+        let device = DeviceInfo.current()
         let c = UmamiClient(config: config,
-                            deviceInfo: .current(),
+                            deviceInfo: device,
                             visitorId: VisitorID(),
                             queue: EventQueue(fileURL: EventQueue.defaultFileURL(),
                                               maxSize: maxQueueSize),
@@ -38,7 +39,7 @@ public enum Umami {
         client = c
         c.start()
         if reportCrashes {
-            CrashWatcher.install(markerURL: CrashMarkerStore.defaultFileURL())
+            CrashWatcher.install(markerURL: CrashMarkerStore.defaultFileURL(), device: device)
         }
     }
 

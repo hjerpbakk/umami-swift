@@ -14,7 +14,7 @@ A small Swift package that sends app analytics to a self-hosted [Umami](https://
 Add the package via Swift Package Manager:
 
 ```swift
-.package(url: "https://github.com/hjerpbakk/umami-swift", from: "1.7.1")
+.package(url: "https://github.com/hjerpbakk/umami-swift", from: "1.8.0")
 ```
 
 See the [changelog](CHANGELOG.md) for what changed in each version.
@@ -63,7 +63,14 @@ Event data values are passed as `AnalyticsValue`, which supports string, int, do
 - Anything passed as event data (like `level` and `won` above) shows up as metadata on the event in Umami.
 - Requests carry a standard Safari-style user agent for the platform, never the app's name or version. Umami's bot filter silently drops anything that does not look like a browser, and it matches substrings, so an app with "scan" in its name would flag as a scanner bot and lose every event. The app identifies itself through the website id and hostname in the payload instead, and the browser-shaped agent lets Umami show the right OS in the dashboard.
 - `Umami.error("save_failed", error)` sends a custom event named `error_save_failed`, so errors sort together in the Events tab and each failure path gets its own count. Pass a static, snake-case name for the failure path; the optional `Error` value adds the error's type, domain, and code as metadata. Cancellations are control flow, not failures, so don't report them.
-- A crash (an uncaught exception or a fatal signal) is reported on the next launch as an `error_app_crashed` event, carrying the exception or signal name (for example `NSRangeException` or `SIGSEGV`) in the same type/domain/code fields. Reporting from a crashing process is unreliable, so the client only writes a one-line marker at crash time and sends the event when the app starts again. Pass `reportCrashes: false` to `configure` to opt out, for example when another crash reporter owns the process.
+- A crash (an uncaught exception or a fatal signal) is reported on the next launch as an `error_app_crashed` event, carrying the exception or signal name (for example `NSRangeException` or `SIGSEGV`) in the same type/domain/code fields. Reporting from a crashing process is unreliable, so the client only writes a small marker at crash time and sends the event when the app starts again. Pass `reportCrashes: false` to `configure` to opt out, for example when another crash reporter owns the process. On watchOS only uncaught exceptions are caught, since installing signal handlers there can crash the watch at launch.
+- The crash event also says where it happened. Its page is the last screen passed to `Umami.screen`, also sent as `last_screen`. `app_version` and `build` are the ones that crashed, even if the app was updated before the next launch. `crash_image` is the UUID of the app binary and `crash_frames` up to eight code offsets inside it, crashing frame first. With the release's dSYM on your Mac, `scripts/symbolicate.sh` turns them into function names, files and lines:
+
+  ```bash
+  scripts/symbolicate.sh <crash_image> "<crash_frames>"
+  ```
+
+  It finds the dSYM by UUID through Spotlight, which indexes Xcode's archives. Frames in Apple's frameworks are left out, so a crash deep inside UIKit shows the app code that called it.
 - On macOS there's no foreground/background lifecycle to hook into, so `app_started` only fires once, on launch, and one run of the app counts as one session. Events are still sent while the app runs, on the periodic flush timer, and anything not yet sent when the app quits is kept on disk and sent the next time it launches.
 - On watchOS the same lifecycle hooks exist as on iOS: entering the background flushes the queue, and returning to the foreground sends a new launch pageview and `app_started`. Watch apps are backgrounded aggressively, so expect more, shorter sessions than on iPhone. If a watch app and its iPhone app share one website id, prefix the watch screen and event names (for example `watch-menu` and `watch_game_started`) so the platforms stay distinguishable.
 
@@ -71,16 +78,17 @@ Event data values are passed as `AnalyticsValue`, which supports string, int, do
 
 Umami has no concept of IDFA and does not need App Tracking Transparency. The visitor id is random, exists only in memory, and rotates at least daily, so it cannot follow a user across days, installs, or devices, and nothing identifying is ever written to the device. This keeps the app client on the same footing as Umami's cookieless web tracking, where nothing is stored in the browser either.
 
-Error and crash reports stay just as anonymous. An error report carries only the static name you pass plus the error's type, domain, and code, all identifiers baked into code. The client never reads `localizedDescription` or `userInfo`, so message text, file paths, and anything the user typed can never end up in a report. A crash report carries only the exception or signal name, never its `reason`, `userInfo`, or a stack trace. Error events take no data parameter, on purpose, so each one stays exactly as anonymous as every other event.
+Error and crash reports stay just as anonymous. An error report carries only the static name you pass plus the error's type, domain, and code, all identifiers baked into code. The client never reads `localizedDescription` or `userInfo`, so message text, file paths, and anything the user typed can never end up in a report. A crash report carries the exception or signal name, the version and build, the last screen name and code offsets into the app binary, never the exception's `reason`, `userInfo`, or the values in memory. The offsets only name places in your own code. Error events take no data parameter, on purpose, so each one stays exactly as anonymous as every other event.
 
 ## App Store privacy questionnaire
 
-If you ship on the App Store, the App Privacy section comes down to two data types, both used for Analytics and nothing else:
+If you ship on the App Store, the App Privacy section comes down to three data types, all used for Analytics and nothing else:
 
 - Usage Data, specifically Product Interaction: the launch event, screen pageviews, and custom event counts this package sends.
+- Diagnostics, specifically Crash Data: the `error_app_crashed` event with its code offsets. Add Other Diagnostic Data too if the app calls `Umami.error`.
 - Location, specifically Coarse Location: Umami derives a country from the request IP on the server and throws the address away. Apple counts a country-level lookup as coarse location, even though the app never touches CoreLocation and shows no permission prompt.
 
-For both, answer No to "linked to the user's identity" and No to "used for tracking": nothing on the device ties two sessions together, there is no IDFA or App Tracking Transparency prompt, and nothing is shared with a data broker. Leave Identifiers empty, since the visitor id is a random UUID that lives in memory and is never written to the device.
+For each, answer No to "linked to the user's identity" and No to "used for tracking": nothing on the device ties two sessions together, there is no IDFA or App Tracking Transparency prompt, and nothing is shared with a data broker. Leave Identifiers empty, since the visitor id is a random UUID that lives in memory and is never written to the device.
 
 ## Guides
 
