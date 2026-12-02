@@ -51,10 +51,13 @@ final class UmamiClient {
     }
 
     /// Reports a crash from the previous run, left behind as a marker by
-    /// `CrashWatcher`, then deletes the marker so it is reported once.
+    /// `CrashWatcher`, then deletes the marker so it is reported once. A
+    /// disabled client deletes it too, since a marker left on disk keeps the
+    /// next crash from writing its own.
     private func reportPendingCrash() {
-        guard let crashMarkerURL, isEnabled,
-              let marker = CrashMarkerStore.consume(at: crashMarkerURL) else { return }
+        guard let crashMarkerURL,
+              let marker = CrashMarkerStore.consume(at: crashMarkerURL),
+              isEnabled else { return }
         enqueue(Event(name: "error_app_crashed", data: [
             "error_type": .string(marker.name),
             "error_domain": .string(marker.kind.rawValue),

@@ -15,7 +15,14 @@ enum CrashWatcher {
     /// does no allocation: just open/write/close, which are async-signal-safe.
     nonisolated(unsafe) private static var signalPayloads: [(sig: Int32, path: [CChar], content: [CChar])] = []
 
+    /// None on watchOS: installing a signal handler there trapped inside
+    /// libc's sigaction at launch (Apple Watch SE on watchOS 26.6.1), so the
+    /// watch reports uncaught exceptions only.
+    #if os(watchOS)
+    private static let watchedSignals: [Int32] = []
+    #else
     private static let watchedSignals: [Int32] = [SIGABRT, SIGILL, SIGSEGV, SIGFPE, SIGBUS, SIGTRAP]
+    #endif
 
     static func install(markerURL url: URL) {
         guard !installed else { return }
@@ -62,8 +69,10 @@ enum CrashWatcher {
                  content: Array("signal:\(signalName(sig)):\(sig)".utf8CString))
     }
 
+    /// Never replaces a marker that is already there: an uncaught exception
+    /// writes its own and then aborts, and its name says more than SIGABRT.
     private static func writeRaw(path: [CChar], content: [CChar]) {
-        let fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
+        let fd = open(path, O_WRONLY | O_CREAT | O_EXCL, 0o644)
         guard fd >= 0 else { return }
         content.withUnsafeBufferPointer { buffer in
             // utf8CString includes a trailing NUL; don't write it.

@@ -14,7 +14,7 @@ A small Swift package that sends app analytics to a self-hosted [Umami](https://
 Add the package via Swift Package Manager:
 
 ```swift
-.package(url: "https://github.com/hjerpbakk/umami-swift", from: "1.7.0")
+.package(url: "https://github.com/hjerpbakk/umami-swift", from: "1.7.1")
 ```
 
 See the [changelog](CHANGELOG.md) for what changed in each version.

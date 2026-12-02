@@ -65,6 +65,19 @@ final class CrashReportingTests: XCTestCase {
                        CrashMarker(kind: .signal, name: "SIGSEGV", code: Int(SIGSEGV)))
     }
 
+    /// An uncaught exception ends in abort(), and the SIGABRT that follows
+    /// used to overwrite the exception's marker, so every exception reached
+    /// Umami as SIGABRT.
+    func testSignalAfterExceptionKeepsTheExceptionName() {
+        let url = tempMarker()
+        let exception = NSException(name: .invalidArgumentException, reason: nil, userInfo: nil)
+        CrashWatcher.handleException(exception, markerURL: url)
+        CrashWatcher.writeSignalMarker(SIGABRT, to: url)
+
+        XCTAssertEqual(CrashMarkerStore.consume(at: url),
+                       CrashMarker(kind: .exception, name: "NSInvalidArgumentException", code: 0))
+    }
+
     // MARK: Client integration
 
     func testStartReportsPendingCrashBeforeLaunchEvents() {
@@ -118,5 +131,6 @@ final class CrashReportingTests: XCTestCase {
 
         XCTAssertEqual(queue.count, 0)
         XCTAssertTrue(uploader.captured.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: markerURL.path))
     }
 }

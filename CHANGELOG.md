@@ -2,6 +2,11 @@
 
 Notable changes for anyone using umami-swift, newest first. The project follows [semantic versioning](https://semver.org/), so a new major version is the only place to expect a breaking change.
 
+## 1.7.1 - 2026-12-02
+
+- watchOS no longer installs the fatal signal handlers. On an Apple Watch SE with watchOS 26.6.1, the `signal()` call trapped inside libc at launch, so every launch of the Olsen watch app crashed in `Umami.configure`. The watch still reports uncaught exceptions.
+- An uncaught exception now reaches Umami under its own name. The exception wrote its marker and then aborted, and the SIGABRT handler overwrote that marker, so every exception showed up as `SIGABRT`. A signal marker no longer replaces one that is already there.
+
 ## 1.7.0 - 2026-07-29
 
 - The client now sends a standard Safari-style user agent for the platform (iPhone, iPad, or Mac) instead of `<host>/<version> (<model>; <os>)`. Umami's bot filter judges requests by their user agent, matches substrings, and silently drops what it flags while still answering 200, so an app whose host contained a flagged word lost every event while the client reported success. "scan" is such a word, which is how BookScanner shipped a release where analytics worked perfectly and recorded nothing.
