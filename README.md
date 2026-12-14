@@ -103,3 +103,11 @@ Five write-ups go deeper than this README:
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## Local ingestion test
+
+Run `scripts/test-ingestion.sh` on macOS with Docker running. It creates a
+temporary Umami 3.5.1 and PostgreSQL instance, sends synthetic events to
+loopback and checks the stored pageview, event counts and session grouping.
+It removes the containers, anonymous volumes and network on exit. Normal
+`swift test` runs skip this test. Never supply production credentials.
