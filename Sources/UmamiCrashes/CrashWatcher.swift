@@ -7,7 +7,7 @@ import Foundation
 /// The previous exception handler is chained. Signal handlers replace any
 /// earlier ones, and the signal is re-raised with the default handler so the
 /// system crash reporter still runs.
-enum CrashWatcher {
+package enum CrashWatcher {
     nonisolated(unsafe) private static var markerURL: URL?
     nonisolated(unsafe) private static var previousExceptionHandler: (@convention(c) (NSException) -> Void)?
     nonisolated(unsafe) private static var installed = false
@@ -23,8 +23,8 @@ enum CrashWatcher {
     nonisolated(unsafe) private static var signalHeaders: [(sig: Int32, bytes: [UInt8])] = []
     nonisolated(unsafe) private static var screenPrefix: [UInt8] = []
     nonisolated(unsafe) private static var framesPrefix: [UInt8] = []
-    static let screenCapacity = 128
-    static let maxFrames = 8
+    package static let screenCapacity = 128
+    package static let maxFrames = 8
     nonisolated(unsafe) private static let screenBuffer = UnsafeMutablePointer<UInt8>.allocate(capacity: screenCapacity)
     nonisolated(unsafe) private static var screenLength = 0
     nonisolated(unsafe) private static let frameBuffer = UnsafeMutablePointer<UInt>.allocate(capacity: maxFrames)
@@ -32,10 +32,10 @@ enum CrashWatcher {
 
     private static let fatalSignals: [Int32] = [SIGABRT, SIGILL, SIGSEGV, SIGFPE, SIGBUS, SIGTRAP]
 
-    static func install(markerURL url: URL, device: DeviceInfo) {
+    package static func install(markerURL url: URL, version: String?, build: String?) {
         guard !installed else { return }
         installed = true
-        prepare(markerURL: url, device: device, image: CrashImage.containing(#dsohandle))
+        prepare(markerURL: url, version: version, build: build, image: CrashImage.containing(#dsohandle))
         previousExceptionHandler = NSGetUncaughtExceptionHandler()
         NSSetUncaughtExceptionHandler { exception in
             CrashWatcher.uncaughtException(exception)
@@ -45,10 +45,10 @@ enum CrashWatcher {
 
     /// Sets the details every marker carries. Separate from `install` so tests
     /// can write markers without installing handlers.
-    static func prepare(markerURL url: URL, device: DeviceInfo, image: CrashImage?) {
+    package static func prepare(markerURL url: URL, version: String?, build: String?, image: CrashImage?) {
         markerURL = url
-        appVersion = device.appVersion
-        build = device.build
+        appVersion = version
+        self.build = build
         self.image = image
         markerPath = Array(url.path.utf8CString)
         signalHeaders = fatalSignals.map { sig in
@@ -62,7 +62,7 @@ enum CrashWatcher {
     /// Remembers the screen the user is on, so a crash can name it. Not
     /// locked, since the signal handler can't take a lock: two threads
     /// changing screen at once can leave a mixed name, which only costs the hint.
-    static func noteScreen(_ path: String) {
+    package static func noteScreen(_ path: String) {
         let bytes = path.utf8.prefix(screenCapacity).map { $0 == UInt8(ascii: "\n") ? UInt8(ascii: "_") : $0 }
         screenLength = 0
         bytes.withUnsafeBufferPointer { screenBuffer.update(from: $0.baseAddress!, count: $0.count) }
@@ -91,7 +91,7 @@ enum CrashWatcher {
 
     /// Writes the exception marker. Only the exception name is recorded;
     /// `reason` and `userInfo` can carry user content and are never read.
-    static func handleException(_ exception: NSException, markerURL: URL,
+    package static func handleException(_ exception: NSException, markerURL: URL,
                                 returnAddresses: [UInt]? = nil) {
         let addresses = returnAddresses ?? exception.callStackReturnAddresses.map(\.uintValue)
         var crash = marker(kind: .exception, name: sanitized(exception.name.rawValue), code: 0)
@@ -152,7 +152,7 @@ enum CrashWatcher {
     /// pointer. Never replaces a marker that is already there: an uncaught
     /// exception writes its own and then aborts, and its name says more than
     /// SIGABRT.
-    static func writeSignalMarker(_ sig: Int32, pc: UInt, fp: UInt, stackLow: UInt, stackHigh: UInt) {
+    package static func writeSignalMarker(_ sig: Int32, pc: UInt, fp: UInt, stackLow: UInt, stackHigh: UInt) {
         var headerIndex = -1
         for i in 0..<signalHeaders.count where signalHeaders[i].sig == sig { headerIndex = i }
         guard headerIndex >= 0, markerPath.count > 1 else { return }
@@ -182,7 +182,7 @@ enum CrashWatcher {
     /// of each frame on the frame-pointer chain, minus one so it maps to the
     /// call. Only follows frame pointers that stay inside the thread's stack
     /// and move up it, so a broken chain ends the walk instead of faulting.
-    static func walkFrames(pc: UInt, fp start: UInt, stackLow: UInt, stackHigh: UInt,
+    package static func walkFrames(pc: UInt, fp start: UInt, stackLow: UInt, stackHigh: UInt,
                            image: CrashImage, into out: UnsafeMutablePointer<UInt>,
                            capacity: Int) -> Int {
         var count = 0
@@ -236,7 +236,7 @@ enum CrashWatcher {
         _ = write(fd, hexBuffer, 2 + length)
     }
 
-    static func signalName(_ sig: Int32) -> String {
+    package static func signalName(_ sig: Int32) -> String {
         switch sig {
         case SIGABRT: return "SIGABRT"
         case SIGILL: return "SIGILL"

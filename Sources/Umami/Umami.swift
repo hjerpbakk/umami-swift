@@ -1,3 +1,4 @@
+import UmamiCrashes
 import Foundation
 import os
 
@@ -39,7 +40,7 @@ public enum Umami {
         client = c
         c.start()
         if reportCrashes {
-            CrashWatcher.install(markerURL: CrashMarkerStore.defaultFileURL(), device: device)
+            CrashWatcher.install(markerURL: CrashMarkerStore.defaultFileURL(), version: device.appVersion, build: device.build)
         }
     }
 

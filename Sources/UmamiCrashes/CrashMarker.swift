@@ -4,17 +4,17 @@ import Foundation
 /// or signal name and number, the version and build that crashed, the last
 /// screen name, and code offsets inside the app binary with that binary's
 /// UUID. Never the reason, message, or anything the user typed.
-struct CrashMarker: Equatable {
-    enum Kind: String { case exception, signal }
-    let kind: Kind
-    let name: String
-    let code: Int
-    var appVersion: String? = nil
-    var build: String? = nil
-    var image: String? = nil
-    var screen: String? = nil
+public struct CrashMarker: Equatable {
+    public enum Kind: String { case exception, signal }
+    public let kind: Kind
+    public let name: String
+    public let code: Int
+    public var appVersion: String? = nil
+    public var build: String? = nil
+    public var image: String? = nil
+    public var screen: String? = nil
     /// Offsets from the start of the app binary, crashing frame first.
-    var frames: [UInt] = []
+    public var frames: [UInt] = []
 
     /// The marker file: `kind:name:code` on the first line, then one
     /// `key=value` line per detail. The signal handler writes the same format
@@ -43,11 +43,11 @@ struct CrashMarker: Equatable {
         static let frames = "frames"
     }
 
-    static func format(_ frames: [UInt]) -> String {
+    public static func format(_ frames: [UInt]) -> String {
         frames.map { "0x" + String($0, radix: 16) }.joined(separator: " ")
     }
 
-    init(kind: Kind, name: String, code: Int, appVersion: String? = nil,
+    package init(kind: Kind, name: String, code: Int, appVersion: String? = nil,
          build: String? = nil, image: String? = nil, screen: String? = nil,
          frames: [UInt] = []) {
         self.kind = kind
@@ -88,20 +88,15 @@ struct CrashMarker: Equatable {
 
 /// Persists a `CrashMarker` as a small text file next to the event queue,
 /// written at crash time and consumed on the next launch.
-enum CrashMarkerStore {
-    static func defaultFileURL() -> URL {
-        EventQueue.defaultFileURL().deletingLastPathComponent()
-            .appendingPathComponent("crash-marker")
-    }
-
-    static func write(_ marker: CrashMarker, to url: URL) {
+package enum CrashMarkerStore {
+    package static func write(_ marker: CrashMarker, to url: URL) {
         if let data = marker.serialized.data(using: .utf8) {
             try? data.write(to: url, options: .atomic)
         }
     }
 
     /// Reads and deletes the marker, so a crash is reported exactly once.
-    static func consume(at url: URL) -> CrashMarker? {
+    package static func consume(at url: URL) -> CrashMarker? {
         guard let raw = try? String(contentsOf: url, encoding: .utf8) else { return nil }
         try? FileManager.default.removeItem(at: url)
         return CrashMarker(parsing: raw)

@@ -1,3 +1,4 @@
+import UmamiCrashes
 import XCTest
 @testable import Umami
 
@@ -45,7 +46,7 @@ final class CrashDetailTests: XCTestCase {
 
     func testSignalMarkerCarriesVersionBuildScreenAndOffsets() {
         let url = tempMarker()
-        CrashWatcher.prepare(markerURL: url, device: device(), image: image)
+        CrashWatcher.prepare(markerURL: url, version: device().appVersion, build: device().build, image: image)
         CrashWatcher.noteScreen("/settings")
 
         // A stack of two frames: fp -> (next fp, return address).
@@ -93,7 +94,7 @@ final class CrashDetailTests: XCTestCase {
 
     func testExceptionMarkerKeepsOnlyOffsetsInsideTheImage() {
         let url = tempMarker()
-        CrashWatcher.prepare(markerURL: url, device: device(), image: image)
+        CrashWatcher.prepare(markerURL: url, version: device().appVersion, build: device().build, image: image)
         CrashWatcher.noteScreen("/game")
         let exception = NSException(name: .rangeException, reason: "secret", userInfo: nil)
 
