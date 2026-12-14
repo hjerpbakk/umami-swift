@@ -10,22 +10,47 @@ final class EventQueue {
     private let fileURL: URL
     private let maxSize: Int
 
-    init(fileURL: URL, maxSize: Int) {
+    private let maximumAge: TimeInterval?
+    private let now: () -> Date
+
+    init(fileURL: URL, maxSize: Int, maximumAge: TimeInterval? = nil, now: @escaping () -> Date = Date.init) {
+        self.maximumAge = maximumAge
+        self.now = now
         self.fileURL = fileURL
-        self.maxSize = maxSize
+        self.maxSize = max(0, maxSize)
         load()
+        expire()
     }
 
-    var count: Int { events.count }
+    var count: Int {
+        expire()
+        return events.count
+    }
+
+    private func expire() {
+        guard let maximumAge else { return }
+        let date = now()
+        let oldCount = events.count
+        events.removeAll { event in
+            guard let queuedAt = event.queuedAt else { return true }
+            let age = date.timeIntervalSince(queuedAt)
+            return !(age >= 0 && age < maximumAge)
+        }
+        if events.count != oldCount { persist() }
+    }
 
     func append(_ event: Event) {
-        events.append(event)
+        expire()
+        var queued = event
+        queued.queuedAt = now()
+        events.append(queued)
         enforceMaxSize()
         persist()
     }
 
     func peekBatch(_ n: Int) -> [Event] {
-        Array(events.prefix(n))
+        expire()
+        return Array(events.prefix(n))
     }
 
     /// Removes the given events by identity (not position), so events evicted

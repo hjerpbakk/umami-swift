@@ -1,9 +1,22 @@
 import Foundation
 import os
 
+enum UploadResult: Equatable {
+    case delivered, retry, rejected
+
+    static func classify(_ status: Int) -> Self {
+        switch status {
+        case 200...299: return .delivered
+        case 408, 425, 429, 500...599: return .retry
+        case 400...499: return .rejected
+        default: return .retry
+        }
+    }
+}
+
 protocol EventUploader {
     func send(_ payloads: [UmamiPayload], to baseURL: URL, userAgent: String,
-              completion: @escaping (Bool) -> Void)
+              completion: @escaping (UploadResult) -> Void)
 }
 
 struct NetworkUploader: EventUploader {
@@ -11,7 +24,7 @@ struct NetworkUploader: EventUploader {
     private let log = Logger(subsystem: "com.hjerpbakk.umami", category: "uploader")
 
     func send(_ payloads: [UmamiPayload], to baseURL: URL, userAgent: String,
-              completion: @escaping (Bool) -> Void) {
+              completion: @escaping (UploadResult) -> Void) {
         var request = URLRequest(url: baseURL.appendingPathComponent("api/batch"))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -20,17 +33,17 @@ struct NetworkUploader: EventUploader {
             request.httpBody = try JSONEncoder().encode(payloads)
         } catch {
             log.debug("encode failed: \(String(describing: error), privacy: .public)")
-            completion(false)
+            completion(.rejected)
             return
         }
         let task = session.dataTask(with: request) { _, response, error in
             if let error {
                 self.log.debug("send failed: \(String(describing: error), privacy: .public)")
-                completion(false)
+                completion(.retry)
                 return
             }
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            completion((200...299).contains(code))
+            completion(.classify(code))
         }
         task.resume()
     }

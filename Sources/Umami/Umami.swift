@@ -16,7 +16,8 @@ public enum Umami {
                                  baseURL: URL,
                                  flushInterval: TimeInterval = 15,
                                  maxQueueSize: Int = 500,
-                                 reportCrashes: Bool = true) {
+                                 reportCrashes: Bool = true,
+                                 maximumEventAge: TimeInterval? = nil) {
         lock.lock(); defer { lock.unlock() }
         guard client == nil else {
             log.debug("Umami.configure called more than once; ignoring")
@@ -32,7 +33,7 @@ public enum Umami {
                             deviceInfo: device,
                             visitorId: VisitorID(),
                             queue: EventQueue(fileURL: EventQueue.defaultFileURL(),
-                                              maxSize: maxQueueSize),
+                                              maxSize: maxQueueSize, maximumAge: maximumEventAge),
                             uploader: NetworkUploader(session: .shared),
                             defaults: .standard,
                             crashMarkerURL: reportCrashes ? CrashMarkerStore.defaultFileURL() : nil)

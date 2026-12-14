@@ -19,6 +19,7 @@ final class UmamiClient {
 
     private var timer: DispatchSourceTimer?
     private var flushing = false
+    private var isolateEvents = false
     private var consecutiveFailures = 0
     private var nextAttempt = Date.distantPast
 
@@ -109,7 +110,7 @@ final class UmamiClient {
     // Must be called on `work`.
     private func flushLocked() {
         guard isEnabled, !flushing, queue.count > 0, Date() >= nextAttempt else { return }
-        let batch = queue.peekBatch(config.batchSize)
+        let batch = queue.peekBatch(isolateEvents ? 1 : config.batchSize)
         guard !batch.isEmpty else { return }
         let visitor = visitorId.current()
         let payloads = batch.map {
@@ -117,15 +118,22 @@ final class UmamiClient {
         }
         let userAgent = PayloadBuilder.userAgent(device: deviceInfo)
         flushing = true
-        uploader.send(payloads, to: config.baseURL, userAgent: userAgent) { [weak self] success in
+        uploader.send(payloads, to: config.baseURL, userAgent: userAgent) { [weak self] result in
             guard let self else { return }
             self.work.async {
                 self.flushing = false
-                if success {
-                    self.queue.remove(batch)
+                if result != .retry {
+                    // A bad event must not discard valid neighbours. Retry
+                    // a rejected batch one event at a time until drained.
+                    if result == .rejected && batch.count > 1 {
+                        self.isolateEvents = true
+                    } else {
+                        self.queue.remove(batch)
+                    }
+                    if self.queue.count == 0 { self.isolateEvents = false }
                     self.consecutiveFailures = 0
                     self.nextAttempt = .distantPast
-                    self.onUploadFinished?(true)
+                    self.onUploadFinished?(result == .delivered)
                     if self.queue.count > 0 { self.flushLocked() }
                 } else {
                     self.consecutiveFailures += 1

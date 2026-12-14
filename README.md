@@ -103,3 +103,15 @@ Five write-ups go deeper than this README:
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## Offline delivery
+
+Set `maximumEventAge` in seconds to expire pending events on load, queue access
+and before transmission. The default retains the previous count-only limit.
+A configured age limit also removes undated records from older clients.
+Expiry is checked while the app runs, not by a background deletion service.
+
+Network errors, HTTP 408, 425, 429 and server errors use retry backoff. Other
+4xx responses and encoding errors isolate events in a rejected batch and drop
+rejected single events. A successful HTTP response alone cannot establish
+that the server stored the events.
