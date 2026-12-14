@@ -8,7 +8,7 @@ enum UploadResult: Equatable {
         switch status {
         case 200...299: return .delivered
         case 408, 425, 429, 500...599: return .retry
-        case 400...499: return .rejected
+        case 400, 413, 422: return .rejected
         default: return .retry
         }
     }

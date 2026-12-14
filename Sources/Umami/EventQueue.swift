@@ -34,13 +34,15 @@ final class EventQueue {
         events.removeAll { event in
             guard let queuedAt = event.queuedAt else { return true }
             let age = date.timeIntervalSince(queuedAt)
-            return !(age >= 0 && age < maximumAge)
+            // Tolerate small backward clock corrections, not dates far in the future.
+            return !maximumAge.isFinite || maximumAge <= 0 || age < -300 || age >= maximumAge
         }
         if events.count != oldCount { persist() }
     }
 
     func append(_ event: Event) {
         expire()
+        if let maximumAge, !maximumAge.isFinite || maximumAge <= 0 { return }
         var queued = event
         queued.queuedAt = now()
         events.append(queued)

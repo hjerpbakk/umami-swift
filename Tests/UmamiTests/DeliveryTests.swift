@@ -27,7 +27,7 @@ final class DeliveryTests: XCTestCase {
     }
 
     func testStatusClassification() {
-        for code in [408, 425, 429, 500, 503] { XCTAssertEqual(UploadResult.classify(code), .retry) }
+        for code in [401, 403, 404, 408, 425, 429, 500, 503] { XCTAssertEqual(UploadResult.classify(code), .retry) }
         for code in [400, 413, 422] { XCTAssertEqual(UploadResult.classify(code), .rejected) }
         XCTAssertEqual(UploadResult.classify(204), .delivered)
     }
@@ -57,5 +57,19 @@ final class DeliveryTests: XCTestCase {
         client.drainForTesting()
         XCTAssertEqual(queue.count, 0)
         XCTAssertEqual(uploader.batches, [["bad", "good"], ["bad"], ["good"]])
+    }
+
+    func testInvalidAgeCannotWriteAndClockCorrectionDoesNotDiscard() {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        for limit in [0.0, -1.0, .nan, .infinity] {
+            let queue = EventQueue(fileURL: file, maxSize: 10, maximumAge: limit)
+            queue.append(Event(name: "never", data: [:]))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        }
+        var now = Date()
+        let queue = EventQueue(fileURL: file, maxSize: 10, maximumAge: 60, now: { now })
+        queue.append(Event(name: "keep", data: [:]))
+        now.addTimeInterval(-2)
+        XCTAssertEqual(queue.count, 1)
     }
 }
