@@ -35,8 +35,10 @@ public enum Umami {
                                               maxSize: maxQueueSize),
                             uploader: NetworkUploader(session: .shared),
                             defaults: .standard,
-                            crashMarkerURL: reportCrashes ? CrashMarkerStore.defaultFileURL() : nil)
+                            crashMarkerURL: CrashMarkerStore.defaultFileURL(),
+                            reportCrashes: reportCrashes)
         client = c
+        CrashWatcher.paused = !EnabledFlag.get()
         c.start()
         if reportCrashes {
             CrashWatcher.install(markerURL: CrashMarkerStore.defaultFileURL(), device: device)
@@ -63,7 +65,38 @@ public enum Umami {
         currentClient()?.error(name, error)
     }
 
-    public static func setEnabled(_ enabled: Bool) { EnabledFlag.set(enabled) }
+    /// Pauses or resumes analytics. Pausing keeps queued events on the device
+    /// and sends them after `setEnabled(true)`. To erase them, use
+    /// `withdrawConsent()`.
+    public static func setEnabled(_ enabled: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        EnabledFlag.set(enabled)
+        CrashWatcher.paused = !enabled
+    }
+
+    /// Withdraws consent: turns analytics off like `setEnabled(false)` and
+    /// erases everything not yet sent (queued events, a pending crash report,
+    /// the last screen name). An upload in flight is cancelled, though bytes
+    /// already on the wire can't be recalled. After a later
+    /// `setEnabled(true)` the app counts as a new visitor. Synchronous: when
+    /// it returns, nothing from before can be sent. Safe to call before
+    /// `configure`. If the files can't be deleted now, the next `configure`
+    /// deletes them before sending anything.
+    public static func withdrawConsent() {
+        lock.lock(); defer { lock.unlock() }
+        if let client {
+            client.withdrawConsent()
+            return
+        }
+        EnabledFlag.set(false)
+        CrashWatcher.paused = true
+        CrashWatcher.noteScreen("")
+        UserDefaults.standard.set(true, forKey: UmamiClient.purgePendingKey)
+        let files = [EventQueue.defaultFileURL(), CrashMarkerStore.defaultFileURL()]
+        if files.map(EventQueue.erase).allSatisfy({ $0 }) {
+            UserDefaults.standard.removeObject(forKey: UmamiClient.purgePendingKey)
+        }
+    }
 
     public static var isEnabled: Bool { EnabledFlag.get() }
 

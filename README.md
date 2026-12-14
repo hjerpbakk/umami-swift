@@ -43,9 +43,14 @@ Umami.screen("settings")
 // When a handled error is worth counting:
 Umami.error("save_failed", error)
 
-// Opt-out:
+// Pause (queued events stay on the device and are sent after setEnabled(true)):
 Umami.setEnabled(false)
+
+// Withdraw consent (stop and erase everything not yet sent):
+Umami.withdrawConsent()
 ```
+
+`withdrawConsent()` is synchronous: when it returns, analytics is off and the queued events, any pending crash report and the last screen name are erased. An upload in flight is cancelled and its result ignored, though a request already on the wire can't be recalled. A crash while analytics is off leaves no report. If the user opts in again with `setEnabled(true)`, they count as a new visitor. You can call it before `configure`. If the files can't be deleted at that moment, the next `configure` deletes them before it sends anything.
 
 `host` is the domain you entered when adding the website in Umami. Apps have no real domain, so pick a stable pseudo-domain like `myapp.ios` and use the same string in both places; keeping it stable keeps the app's data under one entry across releases.
 
