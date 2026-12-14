@@ -32,8 +32,12 @@ package enum CrashWatcher {
 
     private static let fatalSignals: [Int32] = [SIGABRT, SIGILL, SIGSEGV, SIGFPE, SIGBUS, SIGTRAP]
 
-    package static func install(markerURL url: URL, version: String?, build: String?) {
-        guard !installed else { return }
+    private static let installLock = NSLock()
+
+    @discardableResult
+    package static func install(markerURL url: URL, version: String?, build: String?) -> Bool {
+        installLock.lock(); defer { installLock.unlock() }
+        guard url.isFileURL, !installed else { return false }
         installed = true
         prepare(markerURL: url, version: version, build: build, image: CrashImage.containing(#dsohandle))
         previousExceptionHandler = NSGetUncaughtExceptionHandler()
@@ -41,6 +45,7 @@ package enum CrashWatcher {
             CrashWatcher.uncaughtException(exception)
         }
         installSignalHandlers()
+        return true
     }
 
     /// Sets the details every marker carries. Separate from `install` so tests
@@ -65,6 +70,7 @@ package enum CrashWatcher {
     package static func noteScreen(_ path: String) {
         let bytes = path.utf8.prefix(screenCapacity).map { $0 == UInt8(ascii: "\n") ? UInt8(ascii: "_") : $0 }
         screenLength = 0
+        guard !bytes.isEmpty else { return }
         bytes.withUnsafeBufferPointer { screenBuffer.update(from: $0.baseAddress!, count: $0.count) }
         screenLength = bytes.count
     }

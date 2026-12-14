@@ -8,4 +8,9 @@ final class StandaloneCrashTests: XCTestCase {
         XCTAssertEqual(CrashReports.consume(at: file)?.name, "SIGABRT")
         XCTAssertNil(CrashReports.consume(at: file))
     }
+
+    func testRejectsRemoteMarkerURL() throws {
+        let url = try XCTUnwrap(URL(string: "https://example.invalid/marker"))
+        XCTAssertFalse(CrashReports.install(at: url))
+    }
 }
