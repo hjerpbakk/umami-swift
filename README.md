@@ -103,3 +103,16 @@ Five write-ups go deeper than this README:
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## Local crash reports
+
+The standalone `UmamiCrashes` product has no network client. Its handlers are
+inactive until `CrashReports.install(at:)`. Only install once at launch after
+permission, using a private marker URL in an existing writable directory.
+Read the previous report first with `CrashReports.consume(at:)`. The host
+decides whether to discard or report it. Signal capture includes the binary
+UUID and code offsets where available. On watchOS only exceptions are captured.
+
+Installation affects the entire process and lasts until exit. Do not install
+alongside another crash reporter. The existing `Umami` product still links
+the handlers for compatibility. Pass `reportCrashes: false` to disable them.

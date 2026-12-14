@@ -3,17 +3,23 @@ import MachO
 
 /// The binary the app's code lives in: where its `__TEXT` segment is loaded
 /// and its UUID, which names the dSYM that turns offsets into function names.
-struct CrashImage: Equatable {
-    let start: UInt
-    let end: UInt
-    let uuid: String
+package struct CrashImage: Equatable {
+    package let start: UInt
+    package let end: UInt
+    package let uuid: String
 
-    func contains(_ address: UInt) -> Bool { address >= start && address < end }
+    package init(start: UInt, end: UInt, uuid: String) {
+        self.start = start
+        self.end = end
+        self.uuid = uuid
+    }
+
+    package func contains(_ address: UInt) -> Bool { address >= start && address < end }
 
     /// Reads the Mach-O header at `header`, for example `#dsohandle`. Umami is
     /// linked into the app binary, so its own image is the app's. Handles the
     /// 32-bit header too, which arm64_32 watch apps use.
-    static func containing(_ header: UnsafeRawPointer) -> CrashImage? {
+    package static func containing(_ header: UnsafeRawPointer) -> CrashImage? {
         let magic = header.load(as: UInt32.self)
         let is64 = magic == MH_MAGIC_64
         guard is64 || magic == MH_MAGIC else { return nil }

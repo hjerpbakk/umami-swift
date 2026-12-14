@@ -1,3 +1,4 @@
+import UmamiCrashes
 import Foundation
 import os
 #if os(watchOS)

@@ -1,3 +1,4 @@
+import UmamiCrashes
 import XCTest
 @testable import Umami
 
@@ -42,7 +43,7 @@ final class CrashReportingTests: XCTestCase {
     // MARK: Exception path
 
     private func prepare(_ url: URL) {
-        CrashWatcher.prepare(markerURL: url, device: device(), image: nil)
+        CrashWatcher.prepare(markerURL: url, version: device().appVersion, build: device().build, image: nil)
     }
 
     private func writeSignal(_ sig: Int32) {
