@@ -11,6 +11,14 @@ final class UmamiClient {
     private let deviceInfo: DeviceInfo
     private var visitorId: VisitorID
     private var suppliedID: String?
+    private var cancelUpload: (() -> Void)?
+    private let visitorLock = NSLock()
+    private var generation = 0
+
+    private var currentGeneration: Int {
+        visitorLock.lock(); defer { visitorLock.unlock() }
+        return generation
+    }
     private let queue: EventQueue
     private let uploader: EventUploader
     private let defaults: UserDefaults
@@ -50,11 +58,16 @@ final class UmamiClient {
     /// across an account boundary, even when signing out while paused.
     func setVisitorID(_ id: String?) {
         work.sync {
-            let next = id.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
-            if let next { guard isEnabled, next != suppliedID else { return } }
+            let next = (isEnabled ? id : nil).flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+            if let next, next == suppliedID { return }
+            visitorLock.lock()
+            generation += 1
+            visitorLock.unlock()
             // The first assignment leaves earlier events on their original
             // temporary visitor. Sign-out and account switches end the session.
             if suppliedID != nil || next == nil {
+                cancelUpload?()
+                cancelUpload = nil
                 queue.resetVisitor(defaults: defaults)
                 flushing = false
                 visitorId = VisitorID()
@@ -103,12 +116,8 @@ final class UmamiClient {
     /// Reports a handled error as a custom event named `error_<name>`,
     /// carrying only the error's type, domain, and code.
     func error(_ name: String, _ error: (any Error)? = nil) {
-        // Bridging an app error to NSError may run arbitrary app code.
-        // Discard it if the visitor changes during that conversion.
-        guard isEnabled else { return }
-        let visitor = work.sync { (visitorId, suppliedID) }
         let prefixed = name.hasPrefix("error_") ? name : "error_" + name
-        enqueue(Event(name: prefixed, data: ErrorMetadata.data(for: error)), expectedVisitor: visitor)
+        enqueue(Event(name: prefixed, data: ErrorMetadata.data(for: error)))
     }
 
     /// Records a screen view as a pageview (a payload without an event name),
@@ -119,11 +128,13 @@ final class UmamiClient {
         enqueue(Event(name: nil, url: path, title: title, data: data), screen: path)
     }
 
-    private func enqueue(_ event: Event, screen: String? = nil, expectedVisitor: (VisitorID, String?)? = nil) {
+    private func enqueue(_ makeEvent: @autoclosure () -> Event, screen: String? = nil) {
+        let started = currentGeneration
         guard isEnabled else { return }
+        // Converting an error to NSError can call back into the app.
+        let event = makeEvent()
         work.async {
-            if let expectedVisitor,
-               expectedVisitor.0 !== self.visitorId || expectedVisitor.1 != self.suppliedID { return }
+            guard started == self.currentGeneration else { return }
             if let screen { CrashWatcher.noteScreen(screen) }
             var queued = event
             queued.visitorID = self.suppliedID
@@ -150,11 +161,12 @@ final class UmamiClient {
         }
         let userAgent = PayloadBuilder.userAgent(device: deviceInfo)
         flushing = true
-        uploader.send(payloads, to: config.baseURL, userAgent: userAgent) { [weak self] success in
+        cancelUpload = uploader.send(payloads, to: config.baseURL, userAgent: userAgent) { [weak self] success in
             guard let self else { return }
             self.work.async {
                 // A late response cannot throttle or finish the next session.
                 guard session === self.visitorId else { return }
+                self.cancelUpload = nil
                 self.flushing = false
                 if success {
                     self.queue.remove(batch)

@@ -333,10 +333,12 @@ final class VisitorBoundaryTests: XCTestCase {
 
     func testLateFailureCannotDelayNewAccount() {
         final class Delayed: EventUploader {
+            var cancelled = false
             var results: [(Bool) -> Void] = []
             func send(_ payloads: [UmamiPayload], to baseURL: URL, userAgent: String,
-                      completion: @escaping (Bool) -> Void) {
+                      completion: @escaping (Bool) -> Void) -> () -> Void {
                 results.append(completion)
+                return { self.cancelled = true }
             }
         }
         let uploader = Delayed()
@@ -346,9 +348,26 @@ final class VisitorBoundaryTests: XCTestCase {
         client.setVisitorID(accountA)
         client.track("old")
         client.setVisitorID(accountB)
+        XCTAssertTrue(uploader.cancelled)
         uploader.results.first?(false)
         client.track("new")
         client.drainForTesting()
         XCTAssertEqual(uploader.results.count, 2)
+    }
+
+    func testSwitchWhilePausedForgetsBothAccounts() {
+        let uploader = RecordingUploader()
+        let client = makeClient(queue: EventQueue(fileURL: tempFile(), maxSize: 500),
+                                defaults: makeDefaults(), uploader: uploader)
+        client.setVisitorID(accountA)
+        client.track("old")
+        client.setEnabled(false)
+        client.setVisitorID(accountB)
+        client.setEnabled(true)
+        client.track("new")
+        flushNow(client)
+        let sent = sentPayloads(uploader)
+        XCTAssertEqual(sent.map { $0.payload.name }, ["new"])
+        XCTAssertTrue(isUUID(sent.first?.payload.id ?? ""))
     }
 }

@@ -5,9 +5,10 @@ final class RecordingUploader: EventUploader {
     var captured: [[UmamiPayload]] = []
     var result = true
     func send(_ payloads: [UmamiPayload], to baseURL: URL, userAgent: String,
-              completion: @escaping (Bool) -> Void) {
+              completion: @escaping (Bool) -> Void) -> () -> Void {
         captured.append(payloads)
         completion(result)
+        return {}
     }
 }
 
