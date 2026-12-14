@@ -32,20 +32,36 @@ public enum Umami {
         // 1.0 and 1.1 stored a persistent install id; updating removes it.
         VisitorID.removeLegacyInstallId()
         let device = DeviceInfo.current()
-        let captureCrashes = reportCrashes && !memoryOnly
+        let queueURL = EventQueue.defaultFileURL()
+        let markerURL = CrashMarkerStore.defaultFileURL()
+        let useDisk = prepareStorage(memoryOnly: memoryOnly, queue: queueURL,
+                                     marker: markerURL, defaults: .standard)
+        let captureCrashes = reportCrashes && useDisk
         let c = UmamiClient(config: config,
                             deviceInfo: device,
                             visitorId: VisitorID(),
-                            queue: EventQueue(fileURL: memoryOnly ? nil : EventQueue.defaultFileURL(),
+                            queue: EventQueue(fileURL: useDisk ? queueURL : nil,
                                               maxSize: maxQueueSize),
                             uploader: NetworkUploader(session: .shared),
                             defaults: .standard,
-                            crashMarkerURL: captureCrashes ? CrashMarkerStore.defaultFileURL() : nil)
+                            crashMarkerURL: captureCrashes ? markerURL : nil)
         client = c
         c.start(enabledAtLaunch: enabledAtLaunch)
+        CrashWatcher.paused = !c.isEnabled
         if captureCrashes && c.isEnabled {
             CrashWatcher.install(markerURL: CrashMarkerStore.defaultFileURL(), device: device)
         }
+    }
+
+    /// A failed deletion must not restore old data when disk buffering resumes.
+    static func prepareStorage(memoryOnly: Bool, queue: URL, marker: URL, defaults: UserDefaults) -> Bool {
+        let pending = "umami.storageCleanupPending"
+        guard memoryOnly || defaults.bool(forKey: pending) else { return true }
+        defaults.set(true, forKey: pending)
+        let cleared = [queue, marker].map { unlink($0.path) == 0 || errno == ENOENT }
+        guard !cleared.contains(false) else { return false }
+        defaults.removeObject(forKey: pending)
+        return !memoryOnly
     }
 
     public static func track(_ name: String, _ data: [String: AnalyticsValue] = [:]) {
@@ -68,7 +84,11 @@ public enum Umami {
         currentClient()?.error(name, error)
     }
 
-    public static func setEnabled(_ enabled: Bool) { EnabledFlag.set(enabled) }
+    public static func setEnabled(_ enabled: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        EnabledFlag.set(enabled)
+        CrashWatcher.paused = !enabled
+    }
 
     public static var isEnabled: Bool { EnabledFlag.get() }
 

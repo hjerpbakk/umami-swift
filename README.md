@@ -59,7 +59,7 @@ Event data values are passed as `AnalyticsValue`, which supports string, int, do
 
 Pass `enabledAtLaunch: false` on each launch until the user agrees. This saves the decision before the launch pageview, crash report or foreground events. Call `Umami.setEnabled(true)` after consent. Only subsequent events are recorded. Omit the argument to use the saved flag (enabled by default). Disabling pauses an existing queue and does not erase it.
 
-Pass `memoryOnly: true` to keep the bounded queue in memory. Offline events then expire when the process exits. This mode ignores existing queue files and skips crash reporting because markers require disk storage. The enabled flag still uses UserDefaults. If another crash reporter owns the process, pass `reportCrashes: false`. When analytics starts disabled, crash handlers remain inactive until an enabled launch.
+Pass `memoryOnly: true` to keep the bounded queue in memory. Offline events then expire when the process exits. This mode deletes the previous queue and crash marker. It skips crash reporting because markers require disk storage. If cleanup fails, the client stays in memory until a later launch can clear both files. The enabled flag still uses UserDefaults. If another crash reporter owns the process, pass `reportCrashes: false`. When analytics starts disabled, crash handlers remain inactive until an enabled launch.
 
 ## How it maps to Umami
 

@@ -61,4 +61,34 @@ final class ConsentTests: XCTestCase {
         XCTAssertEqual(uploader.captured.last?.count, 2)
         second.drainForTesting()
     }
+
+    func testMemoryOnlyDiscardsOldFilesBeforeReturningToDisk() throws {
+        let marker = file.appendingPathExtension("marker")
+        try Data("old".utf8).write(to: file)
+        try Data("old".utf8).write(to: marker)
+        XCTAssertFalse(Umami.prepareStorage(memoryOnly: true, queue: file, marker: marker, defaults: defaults))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: marker.path))
+        XCTAssertTrue(Umami.prepareStorage(memoryOnly: false, queue: file, marker: marker, defaults: defaults))
+    }
+
+    func testInaccessibleOldFileBlocksDiskReuse() throws {
+        let marker = file.appendingPathExtension("marker")
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+        XCTAssertFalse(Umami.prepareStorage(memoryOnly: true, queue: file, marker: marker, defaults: defaults))
+        XCTAssertFalse(Umami.prepareStorage(memoryOnly: false, queue: file, marker: marker, defaults: defaults))
+        try FileManager.default.removeItem(at: file)
+        XCTAssertTrue(Umami.prepareStorage(memoryOnly: false, queue: file, marker: marker, defaults: defaults))
+    }
+
+    func testCrashDuringPauseLeavesNoMarker() {
+        let marker = file.appendingPathExtension("marker")
+        CrashWatcher.prepare(markerURL: marker, device: .current(), image: nil)
+        let previous = CrashWatcher.paused
+        defer { CrashWatcher.paused = previous }
+        CrashWatcher.paused = true
+        CrashWatcher.handleException(NSException(name: .rangeException, reason: nil), markerURL: marker)
+        CrashWatcher.writeSignalMarker(SIGSEGV, pc: 0, fp: 0, stackLow: 0, stackHigh: 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: marker.path))
+    }
 }
