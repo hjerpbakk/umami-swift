@@ -11,12 +11,16 @@ public enum Umami {
     /// and begins flushing. With `reportCrashes` (the default), a crash leaves
     /// a marker holding only the exception or signal name, and the next launch
     /// reports it as an `error_app_crashed` event; pass `false` to opt out.
+    /// Pass the host's decision in `enabledAtLaunch` to override the saved
+    /// flag before automatic events. Memory-only buffering skips crash files.
     public static func configure(websiteId: String,
                                  host: String,
                                  baseURL: URL,
                                  flushInterval: TimeInterval = 15,
                                  maxQueueSize: Int = 500,
-                                 reportCrashes: Bool = true) {
+                                 reportCrashes: Bool = true,
+                                 enabledAtLaunch: Bool? = nil,
+                                 memoryOnly: Bool = false) {
         lock.lock(); defer { lock.unlock() }
         guard client == nil else {
             log.debug("Umami.configure called more than once; ignoring")
@@ -28,19 +32,45 @@ public enum Umami {
         // 1.0 and 1.1 stored a persistent install id; updating removes it.
         VisitorID.removeLegacyInstallId()
         let device = DeviceInfo.current()
+        let queueURL = EventQueue.defaultFileURL(createDirectory: false)
+        let markerURL = CrashMarkerStore.defaultFileURL(createDirectory: false)
+        let useDisk = prepareStorage(memoryOnly: memoryOnly, queue: queueURL,
+                                     marker: markerURL, defaults: .standard)
+        let captureCrashes = reportCrashes && useDisk
         let c = UmamiClient(config: config,
                             deviceInfo: device,
                             visitorId: VisitorID(),
-                            queue: EventQueue(fileURL: EventQueue.defaultFileURL(),
+                            queue: EventQueue(fileURL: useDisk ? queueURL : nil,
                                               maxSize: maxQueueSize),
-                            uploader: NetworkUploader(session: .shared),
+                            uploader: NetworkUploader(session: useDisk ? .shared : memorySession),
                             defaults: .standard,
-                            crashMarkerURL: reportCrashes ? CrashMarkerStore.defaultFileURL() : nil)
+                            crashMarkerURL: captureCrashes ? markerURL : nil)
         client = c
-        c.start()
-        if reportCrashes {
+        c.start(enabledAtLaunch: enabledAtLaunch)
+        CrashWatcher.paused = !c.isEnabled
+        if captureCrashes && c.isEnabled {
             CrashWatcher.install(markerURL: CrashMarkerStore.defaultFileURL(), device: device)
         }
+    }
+
+    private static let memorySession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        config.urlCache = nil
+        config.urlCredentialStorage = nil
+        return URLSession(configuration: config)
+    }()
+
+    /// A failed deletion must not restore old data when disk buffering resumes.
+    static func prepareStorage(memoryOnly: Bool, queue: URL, marker: URL, defaults: UserDefaults) -> Bool {
+        let pending = "umami.storageCleanupPending"
+        guard memoryOnly || defaults.bool(forKey: pending) else { return true }
+        defaults.set(true, forKey: pending)
+        let cleared = [queue, marker].map { unlink($0.path) == 0 || errno == ENOENT }
+        guard !cleared.contains(false) else { return false }
+        defaults.removeObject(forKey: pending)
+        return !memoryOnly
     }
 
     public static func track(_ name: String, _ data: [String: AnalyticsValue] = [:]) {
@@ -63,7 +93,11 @@ public enum Umami {
         currentClient()?.error(name, error)
     }
 
-    public static func setEnabled(_ enabled: Bool) { EnabledFlag.set(enabled) }
+    public static func setEnabled(_ enabled: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        EnabledFlag.set(enabled)
+        CrashWatcher.paused = !enabled
+    }
 
     public static var isEnabled: Bool { EnabledFlag.get() }
 

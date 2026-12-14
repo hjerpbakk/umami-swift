@@ -42,10 +42,16 @@ final class UmamiClient {
 
     func setEnabled(_ enabled: Bool) { EnabledFlag.set(enabled, defaults) }
 
-    func start() {
+    func start(enabledAtLaunch: Bool? = nil) {
+        if let enabledAtLaunch { setEnabled(enabledAtLaunch) }
         startTimer()
         observeLifecycle()
         reportPendingCrash()
+        recordLaunch()
+    }
+
+    func recordLaunch() {
+        guard isEnabled else { return }
         screen("/")
         track("app_started")
     }
@@ -87,14 +93,16 @@ final class UmamiClient {
     /// which is what the dashboard's Overview tab counts.
     func screen(_ name: String, _ data: [String: AnalyticsValue] = [:]) {
         let path = name.hasPrefix("/") ? name : "/" + name
-        CrashWatcher.noteScreen(path)
+        guard isEnabled else { return }
         let title = path == "/" ? nil : String(path.dropFirst())
-        enqueue(Event(name: nil, url: path, title: title, data: data))
+        enqueue(Event(name: nil, url: path, title: title, data: data), screen: path)
     }
 
-    private func enqueue(_ event: Event) {
+    private func enqueue(_ event: Event, screen: String? = nil) {
         guard isEnabled else { return }
         work.async {
+            guard self.isEnabled else { return }
+            if let screen { CrashWatcher.noteScreen(screen) }
             self.queue.append(event)
             if self.queue.count >= self.config.batchSize {
                 self.flushLocked()
@@ -153,8 +161,7 @@ final class UmamiClient {
                        object: nil, queue: nil) { [weak self] _ in self?.flush() }
         nc.addObserver(forName: WKApplication.willEnterForegroundNotification,
                        object: nil, queue: nil) { [weak self] _ in
-            self?.screen("/")
-            self?.track("app_started")
+            self?.recordLaunch()
         }
         #elseif canImport(UIKit)
         let nc = NotificationCenter.default
@@ -162,8 +169,7 @@ final class UmamiClient {
                        object: nil, queue: nil) { [weak self] _ in self?.flush() }
         nc.addObserver(forName: UIApplication.willEnterForegroundNotification,
                        object: nil, queue: nil) { [weak self] _ in
-            self?.screen("/")
-            self?.track("app_started")
+            self?.recordLaunch()
         }
         #endif
     }

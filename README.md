@@ -55,6 +55,12 @@ Umami.setEnabled(false)
 
 Event data values are passed as `AnalyticsValue`, which supports string, int, double, and bool literals directly, as in the `level_completed` example above.
 
+## Consent at launch
+
+Pass `enabledAtLaunch: false` on each launch until the user agrees. This saves the decision before the launch pageview, crash report or foreground events. Call `Umami.setEnabled(true)` after consent. Only subsequent events are recorded. Omit the argument to use the saved flag (enabled by default). Disabling pauses an existing queue and does not erase it.
+
+Pass `memoryOnly: true` to keep the bounded queue in memory. Offline events then expire when the process exits. This mode deletes the previous queue and crash marker. It skips crash reporting because markers require disk storage. If cleanup fails, the client stays in memory until a later launch can clear both files. The enabled flag still uses UserDefaults. If another crash reporter owns the process, pass `reportCrashes: false`. When analytics starts disabled, crash handlers remain inactive until an enabled launch.
+
 ## How it maps to Umami
 
 - Every event carries a random visitor id that lives in memory only and rotates when the calendar day changes. Nothing is stored on the device, so usage on different days can never be linked. Since the id dies with the process, each app launch in practice counts as a new visitor; a day is the id's ceiling, not its typical lifetime. This mirrors the anonymous, cookieless model Umami uses on the web, where visitors are a rotating server-side hash rather than a stored identifier.
@@ -71,7 +77,7 @@ Event data values are passed as `AnalyticsValue`, which supports string, int, do
   ```
 
   It finds the dSYM by UUID through Spotlight, which indexes Xcode's archives. Frames in Apple's frameworks are left out, so a crash deep inside UIKit shows the app code that called it.
-- On macOS there's no foreground/background lifecycle to hook into, so `app_started` only fires once, on launch, and one run of the app counts as one session. Events are still sent while the app runs, on the periodic flush timer, and anything not yet sent when the app quits is kept on disk and sent the next time it launches.
+- On macOS there's no foreground/background lifecycle to hook into, so `app_started` only fires once, on launch, and one run of the app counts as one session. Events are still sent while the app runs, on the periodic flush timer, and by default anything not yet sent when the app quits is kept on disk and sent the next time it launches.
 - On watchOS the same lifecycle hooks exist as on iOS: entering the background flushes the queue, and returning to the foreground sends a new launch pageview and `app_started`. Watch apps are backgrounded aggressively, so expect more, shorter sessions than on iPhone. If a watch app and its iPhone app share one website id, prefix the watch screen and event names (for example `watch-menu` and `watch_game_started`) so the platforms stay distinguishable.
 
 ## Privacy
