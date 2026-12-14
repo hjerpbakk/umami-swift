@@ -27,7 +27,7 @@ final class DeliveryTests: XCTestCase {
     }
 
     func testStatusClassification() {
-        for code in [401, 403, 404, 408, 425, 429, 500, 503] { XCTAssertEqual(UploadResult.classify(code), .retry) }
+        for code in [301, 307, 401, 403, 404, 408, 425, 429, 500, 503] { XCTAssertEqual(UploadResult.classify(code), .retry) }
         for code in [400, 413, 422] { XCTAssertEqual(UploadResult.classify(code), .rejected) }
         XCTAssertEqual(UploadResult.classify(204), .delivered)
     }

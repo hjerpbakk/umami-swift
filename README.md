@@ -108,6 +108,9 @@ MIT. See [LICENSE](LICENSE).
 
 Set `maximumEventAge` in seconds to expire pending events on load, queue access
 and before transmission. The default retains the previous count-only limit.
+Set a finite limit such as `maximumEventAge: 86400` (one day) to bound retention
+when an endpoint redirects or remains unavailable. The legacy client retries
+unresolved redirects because a redirect does not establish a payload error.
 A configured age limit also removes undated records from older clients.
 A nonpositive limit expires events immediately. Use nil to disable expiry.
 Expiry is checked while the app runs, not by a background deletion service.
