@@ -17,10 +17,13 @@ final class LocalIngestionTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: file) }
         let session = URLSession(configuration: .ephemeral)
         defer { session.invalidateAndCancel() }
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
         let client = UmamiClient(config: config, deviceInfo: device, visitorId: VisitorID(),
                                  queue: EventQueue(fileURL: file, maxSize: 10),
                                  uploader: NetworkUploader(session: session),
-                                 defaults: UserDefaults(suiteName: UUID().uuidString)!)
+                                 defaults: defaults)
         let sent = expectation(description: "batch sent")
         client.onUploadFinished = { success in
             XCTAssertTrue(success)
