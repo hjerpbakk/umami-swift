@@ -232,4 +232,23 @@ final class WithdrawalTests: XCTestCase {
         XCTAssertNotNil(written)
         XCTAssertNil(written?.screen)
     }
+
+    func testReenableRetriesCleanupBeforeAcceptingNewEvents() throws {
+        let file = tempFile(), marker = tempFile(), defaults = makeDefaults()
+        try FileManager.default.createDirectory(at: marker, withIntermediateDirectories: false)
+        let first = client(file, defaults, RecordingUploader(), marker: marker)
+        first.withdrawConsent()
+        first.setEnabled(true)
+        XCTAssertFalse(first.isEnabled)
+        try FileManager.default.removeItem(at: marker)
+        first.setEnabled(true)
+        XCTAssertTrue(first.isEnabled)
+        first.track("new")
+        first.drainForTesting()
+        let recorder = RecordingUploader()
+        let second = client(file, defaults, recorder, marker: marker)
+        second.flush()
+        second.drainForTesting()
+        XCTAssertEqual(names(recorder), ["new"])
+    }
 }

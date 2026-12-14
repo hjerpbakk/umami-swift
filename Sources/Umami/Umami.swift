@@ -70,6 +70,10 @@ public enum Umami {
     /// `withdrawConsent()`.
     public static func setEnabled(_ enabled: Bool) {
         lock.lock(); defer { lock.unlock() }
+        if let client {
+            client.setEnabled(enabled)
+            return
+        }
         EnabledFlag.set(enabled)
         CrashWatcher.paused = !enabled
     }
@@ -81,18 +85,19 @@ public enum Umami {
     /// `setEnabled(true)` the app counts as a new visitor. Synchronous: when
     /// it returns, nothing from before can be sent. Safe to call before
     /// `configure`. If the files can't be deleted now, the next `configure`
-    /// deletes them before sending anything.
+    /// retries cleanup. If cleanup still fails, analytics stays disabled.
     public static func withdrawConsent() {
         lock.lock(); defer { lock.unlock() }
         if let client {
             client.withdrawConsent()
             return
         }
+        VisitorID.removeLegacyInstallId()
         EnabledFlag.set(false)
         CrashWatcher.paused = true
         CrashWatcher.noteScreen("")
         UserDefaults.standard.set(true, forKey: UmamiClient.purgePendingKey)
-        let files = [EventQueue.defaultFileURL(), CrashMarkerStore.defaultFileURL()]
+        let files = [EventQueue.defaultFileURL(createDirectory: false), CrashMarkerStore.defaultFileURL(createDirectory: false)]
         if files.map(EventQueue.erase).allSatisfy({ $0 }) {
             UserDefaults.standard.removeObject(forKey: UmamiClient.purgePendingKey)
         }

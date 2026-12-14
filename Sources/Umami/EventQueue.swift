@@ -75,12 +75,12 @@ final class EventQueue {
         }
     }
 
-    static func defaultFileURL() -> URL {
+    static func defaultFileURL(createDirectory: Bool = true) -> URL {
         let fm = FileManager.default
         let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? fm.temporaryDirectory
         let dir = base.appendingPathComponent("Umami", isDirectory: true)
-        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        if createDirectory { try? fm.createDirectory(at: dir, withIntermediateDirectories: true) }
         return dir.appendingPathComponent("queue.json")
     }
 }

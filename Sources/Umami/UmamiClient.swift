@@ -52,12 +52,19 @@ final class UmamiClient {
         self.defaults = defaults
         self.crashMarkerURL = crashMarkerURL
         self.reportCrashes = reportCrashes
-        if defaults.bool(forKey: Self.purgePendingKey) { purgeStored() }
+        if defaults.bool(forKey: Self.purgePendingKey) {
+            purgeStored()
+            if defaults.bool(forKey: Self.purgePendingKey) { EnabledFlag.set(false, defaults) }
+        }
     }
 
-    var isEnabled: Bool { EnabledFlag.get(defaults) }
+    var isEnabled: Bool { EnabledFlag.get(defaults) && !defaults.bool(forKey: Self.purgePendingKey) }
 
     func setEnabled(_ enabled: Bool) {
+        if enabled && defaults.bool(forKey: Self.purgePendingKey) {
+            work.sync { purgeStored() }
+            guard !defaults.bool(forKey: Self.purgePendingKey) else { return }
+        }
         EnabledFlag.set(enabled, defaults)
         CrashWatcher.paused = !enabled
     }
@@ -179,6 +186,10 @@ final class UmamiClient {
             PayloadBuilder.build(event: $0, config: config, device: deviceInfo, visitorId: visitor)
         }
         let userAgent = PayloadBuilder.userAgent(device: deviceInfo)
+        // Commit the upload under the same lock as withdrawal. An upload
+        // either starts before withdrawal or never starts.
+        consentLock.lock(); defer { consentLock.unlock() }
+        guard started == generation, isEnabled else { return }
         flushing = true
         cancelUpload = uploader.send(payloads, to: config.baseURL, userAgent: userAgent) { [weak self] success in
             guard let self else { return }
