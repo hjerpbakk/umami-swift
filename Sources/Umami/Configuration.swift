@@ -7,4 +7,5 @@ struct Configuration {
     let flushInterval: TimeInterval
     let maxQueueSize: Int
     let batchSize: Int
+    var includeDeviceMetadata: Bool = true
 }

@@ -64,12 +64,14 @@ final class UmamiClient {
             "error_code": .int(marker.code)
         ]
         // The version that crashed, not the one running now after an update.
-        if let version = marker.appVersion { data["app_version"] = .string(version) }
-        if let build = marker.build { data["build"] = .string(build) }
-        if let screen = marker.screen { data["last_screen"] = .string(screen) }
-        if let image = marker.image { data["crash_image"] = .string(image) }
-        if !marker.frames.isEmpty { data["crash_frames"] = .string(CrashMarker.format(marker.frames)) }
-        enqueue(Event(name: "error_app_crashed", url: marker.screen, data: data))
+        if config.includeDeviceMetadata {
+            if let version = marker.appVersion { data["app_version"] = .string(version) }
+            if let build = marker.build { data["build"] = .string(build) }
+            if let screen = marker.screen { data["last_screen"] = .string(screen) }
+            if let image = marker.image { data["crash_image"] = .string(image) }
+            if !marker.frames.isEmpty { data["crash_frames"] = .string(CrashMarker.format(marker.frames)) }
+        }
+        enqueue(Event(name: "error_app_crashed", url: config.includeDeviceMetadata ? marker.screen : nil, data: data))
     }
 
     func track(_ name: String, _ data: [String: AnalyticsValue] = [:]) {
@@ -87,7 +89,7 @@ final class UmamiClient {
     /// which is what the dashboard's Overview tab counts.
     func screen(_ name: String, _ data: [String: AnalyticsValue] = [:]) {
         let path = name.hasPrefix("/") ? name : "/" + name
-        CrashWatcher.noteScreen(path)
+        if config.includeDeviceMetadata { CrashWatcher.noteScreen(path) }
         let title = path == "/" ? nil : String(path.dropFirst())
         enqueue(Event(name: nil, url: path, title: title, data: data))
     }
@@ -115,7 +117,7 @@ final class UmamiClient {
         let payloads = batch.map {
             PayloadBuilder.build(event: $0, config: config, device: deviceInfo, visitorId: visitor)
         }
-        let userAgent = PayloadBuilder.userAgent(device: deviceInfo)
+        let userAgent = PayloadBuilder.userAgent(device: deviceInfo, includeDeviceMetadata: config.includeDeviceMetadata)
         flushing = true
         uploader.send(payloads, to: config.baseURL, userAgent: userAgent) { [weak self] success in
             guard let self else { return }

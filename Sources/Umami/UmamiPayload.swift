@@ -15,8 +15,8 @@ struct UmamiPayload: Encodable {
         let name: String?
         let title: String?
         let url: String
-        let language: String
-        let screen: String
+        let language: String?
+        let screen: String?
         let data: [String: AnalyticsValue]
     }
 }
