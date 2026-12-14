@@ -107,7 +107,7 @@ final class ClientTests: XCTestCase {
         XCTAssertFalse(request.httpShouldHandleCookies)
         XCTAssertEqual(request.value(forHTTPHeaderField: "Accept-Language"), "*")
         XCTAssertEqual(request.url?.path, "/api/send")
-        for code in [408, 425, 429, 500, 503] {
+        for code in [401, 403, 404, 408, 425, 429, 500, 503] {
             XCTAssertTrue(Transport.shouldRetry(status: code, failed: false))
         }
         for code in [200, 307, 400, 413, 422] {

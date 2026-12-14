@@ -145,6 +145,6 @@ context. Already sent bytes cannot be recalled. The server may link reused IDs.
 
 The in-memory queue expires after one hour by default and holds 100 pending
 events. The timer checks every 15 seconds. Call `flush()` for an earlier attempt.
-Delivery uses one event per request to isolate failures. Transport errors,
-408, 425, 429 and server errors back off. Other responses end the attempt.
+Delivery uses one event per request to isolate failures. Transport errors and temporary HTTP failures back off. Redirects and HTTP
+400, 413 or 422 end the attempt.
 There is no delivery guarantee or automatic migration from legacy storage.

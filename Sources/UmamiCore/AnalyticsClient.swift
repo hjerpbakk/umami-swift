@@ -150,8 +150,10 @@ public final class AnalyticsClient: @unchecked Sendable {
             self?.work.async { [weak self] in
                 guard let self, self.generation == started else { return }
                 self.task = nil
-                if retry, item.deadline > self.now(), self.pending.count < self.config.capacity {
-                    self.pending.insert(item, at: 0)
+                if retry {
+                    if item.deadline > self.now(), self.pending.count < self.config.capacity {
+                        self.pending.insert(item, at: 0)
+                    }
                     self.failures = min(9, self.failures + 1)
                     self.nextAttempt = self.now().addingTimeInterval(min(300, pow(2, Double(self.failures))))
                     return
@@ -167,8 +169,10 @@ public final class AnalyticsClient: @unchecked Sendable {
     private func launch() {
         work.sync {
             guard visitor != nil else { return }
-            path = "/"
-            if config.screens.contains("/") { _ = append(nil, [:]) }
+            if config.screens.contains("/") {
+                path = "/"
+                _ = append(nil, [:])
+            }
             if config.events["app_started"] != nil { _ = append("app_started", [:]) }
         }
     }

@@ -31,6 +31,6 @@ final class Transport: NSObject, URLSessionTaskDelegate {
 
     static func shouldRetry(status: Int?, failed: Bool) -> Bool {
         guard !failed, let status else { return true }
-        return [408, 425, 429].contains(status) || (500...599).contains(status)
+        return !(200...399).contains(status) && ![400, 413, 422].contains(status)
     }
 }

@@ -25,6 +25,7 @@ final class TransportTests: XCTestCase {
         var config = Configuration(websiteID: UUID(), hostname: "app.test", baseURL: url)
         config.events = ["one": [:], "two": [:]]
         config.delivery = delivery
+        config.capacity = 2
         let options = URLSessionConfiguration.ephemeral
         options.protocolClasses = [Stub.self]
         return AnalyticsClient(config, session: Transport.session(configuration: options), now: { Date() })
@@ -61,6 +62,30 @@ final class TransportTests: XCTestCase {
         client.track("two")
         client.flush()
         wait(for: [calls], timeout: 2)
+        client.updateConsent(.denied)
+    }
+
+    func testFullQueueStillBacksOffOnRateLimit() {
+        let first = expectation(description: "rate limited")
+        let extra = expectation(description: "no immediate retry")
+        extra.isInverted = true
+        let client = client(.loopback)
+        client.updateConsent(.usage)
+        var requests = 0
+        Stub.handler = { _ in
+            requests += 1
+            if requests == 1 {
+                client.track("two")
+                client.track("two")
+                first.fulfill()
+            } else {
+                extra.fulfill()
+            }
+            return 429
+        }
+        client.track("one")
+        client.flush()
+        wait(for: [first, extra], timeout: 0.3)
         client.updateConsent(.denied)
     }
 }
