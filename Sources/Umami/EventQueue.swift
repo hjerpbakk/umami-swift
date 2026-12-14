@@ -40,6 +40,8 @@ final class EventQueue {
     private func persist() {
         guard let fileURL else { return }
         do {
+            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(),
+                                                    withIntermediateDirectories: true)
             let data = try JSONEncoder().encode(events)
             try data.write(to: fileURL, options: .atomic)
         } catch {
@@ -60,12 +62,12 @@ final class EventQueue {
         }
     }
 
-    static func defaultFileURL() -> URL {
+    static func defaultFileURL(createDirectory: Bool = true) -> URL {
         let fm = FileManager.default
         let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? fm.temporaryDirectory
         let dir = base.appendingPathComponent("Umami", isDirectory: true)
-        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        if createDirectory { try? fm.createDirectory(at: dir, withIntermediateDirectories: true) }
         return dir.appendingPathComponent("queue.json")
     }
 }

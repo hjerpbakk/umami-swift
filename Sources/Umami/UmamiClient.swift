@@ -94,14 +94,15 @@ final class UmamiClient {
     func screen(_ name: String, _ data: [String: AnalyticsValue] = [:]) {
         let path = name.hasPrefix("/") ? name : "/" + name
         guard isEnabled else { return }
-        CrashWatcher.noteScreen(path)
         let title = path == "/" ? nil : String(path.dropFirst())
-        enqueue(Event(name: nil, url: path, title: title, data: data))
+        enqueue(Event(name: nil, url: path, title: title, data: data), screen: path)
     }
 
-    private func enqueue(_ event: Event) {
+    private func enqueue(_ event: Event, screen: String? = nil) {
         guard isEnabled else { return }
         work.async {
+            guard self.isEnabled else { return }
+            if let screen { CrashWatcher.noteScreen(screen) }
             self.queue.append(event)
             if self.queue.count >= self.config.batchSize {
                 self.flushLocked()

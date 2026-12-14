@@ -32,8 +32,8 @@ public enum Umami {
         // 1.0 and 1.1 stored a persistent install id; updating removes it.
         VisitorID.removeLegacyInstallId()
         let device = DeviceInfo.current()
-        let queueURL = EventQueue.defaultFileURL()
-        let markerURL = CrashMarkerStore.defaultFileURL()
+        let queueURL = EventQueue.defaultFileURL(createDirectory: false)
+        let markerURL = CrashMarkerStore.defaultFileURL(createDirectory: false)
         let useDisk = prepareStorage(memoryOnly: memoryOnly, queue: queueURL,
                                      marker: markerURL, defaults: .standard)
         let captureCrashes = reportCrashes && useDisk
@@ -42,7 +42,7 @@ public enum Umami {
                             visitorId: VisitorID(),
                             queue: EventQueue(fileURL: useDisk ? queueURL : nil,
                                               maxSize: maxQueueSize),
-                            uploader: NetworkUploader(session: .shared),
+                            uploader: NetworkUploader(session: useDisk ? .shared : memorySession),
                             defaults: .standard,
                             crashMarkerURL: captureCrashes ? markerURL : nil)
         client = c
@@ -52,6 +52,15 @@ public enum Umami {
             CrashWatcher.install(markerURL: CrashMarkerStore.defaultFileURL(), device: device)
         }
     }
+
+    private static let memorySession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        config.urlCache = nil
+        config.urlCredentialStorage = nil
+        return URLSession(configuration: config)
+    }()
 
     /// A failed deletion must not restore old data when disk buffering resumes.
     static func prepareStorage(memoryOnly: Bool, queue: URL, marker: URL, defaults: UserDefaults) -> Bool {
