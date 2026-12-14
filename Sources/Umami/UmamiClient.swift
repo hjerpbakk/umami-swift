@@ -42,10 +42,16 @@ final class UmamiClient {
 
     func setEnabled(_ enabled: Bool) { EnabledFlag.set(enabled, defaults) }
 
-    func start() {
+    func start(enabledAtLaunch: Bool? = nil) {
+        if let enabledAtLaunch { setEnabled(enabledAtLaunch) }
         startTimer()
         observeLifecycle()
         reportPendingCrash()
+        recordLaunch()
+    }
+
+    func recordLaunch() {
+        guard isEnabled else { return }
         screen("/")
         track("app_started")
     }
@@ -87,6 +93,7 @@ final class UmamiClient {
     /// which is what the dashboard's Overview tab counts.
     func screen(_ name: String, _ data: [String: AnalyticsValue] = [:]) {
         let path = name.hasPrefix("/") ? name : "/" + name
+        guard isEnabled else { return }
         CrashWatcher.noteScreen(path)
         let title = path == "/" ? nil : String(path.dropFirst())
         enqueue(Event(name: nil, url: path, title: title, data: data))
@@ -153,8 +160,7 @@ final class UmamiClient {
                        object: nil, queue: nil) { [weak self] _ in self?.flush() }
         nc.addObserver(forName: WKApplication.willEnterForegroundNotification,
                        object: nil, queue: nil) { [weak self] _ in
-            self?.screen("/")
-            self?.track("app_started")
+            self?.recordLaunch()
         }
         #elseif canImport(UIKit)
         let nc = NotificationCenter.default
@@ -162,8 +168,7 @@ final class UmamiClient {
                        object: nil, queue: nil) { [weak self] _ in self?.flush() }
         nc.addObserver(forName: UIApplication.willEnterForegroundNotification,
                        object: nil, queue: nil) { [weak self] _ in
-            self?.screen("/")
-            self?.track("app_started")
+            self?.recordLaunch()
         }
         #endif
     }

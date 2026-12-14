@@ -11,12 +11,16 @@ public enum Umami {
     /// and begins flushing. With `reportCrashes` (the default), a crash leaves
     /// a marker holding only the exception or signal name, and the next launch
     /// reports it as an `error_app_crashed` event; pass `false` to opt out.
+    /// Pass the host's decision in `enabledAtLaunch` to override the saved
+    /// flag before automatic events. Memory-only buffering skips crash files.
     public static func configure(websiteId: String,
                                  host: String,
                                  baseURL: URL,
                                  flushInterval: TimeInterval = 15,
                                  maxQueueSize: Int = 500,
-                                 reportCrashes: Bool = true) {
+                                 reportCrashes: Bool = true,
+                                 enabledAtLaunch: Bool? = nil,
+                                 memoryOnly: Bool = false) {
         lock.lock(); defer { lock.unlock() }
         guard client == nil else {
             log.debug("Umami.configure called more than once; ignoring")
@@ -28,17 +32,18 @@ public enum Umami {
         // 1.0 and 1.1 stored a persistent install id; updating removes it.
         VisitorID.removeLegacyInstallId()
         let device = DeviceInfo.current()
+        let captureCrashes = reportCrashes && !memoryOnly
         let c = UmamiClient(config: config,
                             deviceInfo: device,
                             visitorId: VisitorID(),
-                            queue: EventQueue(fileURL: EventQueue.defaultFileURL(),
+                            queue: EventQueue(fileURL: memoryOnly ? nil : EventQueue.defaultFileURL(),
                                               maxSize: maxQueueSize),
                             uploader: NetworkUploader(session: .shared),
                             defaults: .standard,
-                            crashMarkerURL: reportCrashes ? CrashMarkerStore.defaultFileURL() : nil)
+                            crashMarkerURL: captureCrashes ? CrashMarkerStore.defaultFileURL() : nil)
         client = c
-        c.start()
-        if reportCrashes {
+        c.start(enabledAtLaunch: enabledAtLaunch)
+        if captureCrashes && c.isEnabled {
             CrashWatcher.install(markerURL: CrashMarkerStore.defaultFileURL(), device: device)
         }
     }
