@@ -9,7 +9,16 @@ import UIKit
 final class UmamiClient {
     private let config: Configuration
     private let deviceInfo: DeviceInfo
-    private let visitorId: VisitorID
+    private var visitorId: VisitorID
+    private var suppliedID: String?
+    private var cancelUpload: (() -> Void)?
+    private let visitorLock = NSLock()
+    private var generation = 0
+
+    private var currentGeneration: Int {
+        visitorLock.lock(); defer { visitorLock.unlock() }
+        return generation
+    }
     private let queue: EventQueue
     private let uploader: EventUploader
     private let defaults: UserDefaults
@@ -36,11 +45,39 @@ final class UmamiClient {
         self.uploader = uploader
         self.defaults = defaults
         self.crashMarkerURL = crashMarkerURL
+        if defaults.bool(forKey: Self.resetPending) { queue.resetVisitor(defaults: defaults) }
     }
+
+    static let resetPending = "umami.visitorResetPending"
 
     var isEnabled: Bool { EnabledFlag.get(defaults) }
 
     func setEnabled(_ enabled: Bool) { EnabledFlag.set(enabled, defaults) }
+
+    /// Serialized with enqueue and flush. Never carry offline activity
+    /// across an account boundary, even when signing out while paused.
+    func setVisitorID(_ id: String?) {
+        work.sync {
+            let next = (isEnabled ? id : nil).flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+            if let next, next == suppliedID { return }
+            visitorLock.lock()
+            generation += 1
+            visitorLock.unlock()
+            // The first assignment leaves earlier events on their original
+            // temporary visitor. Sign-out and account switches end the session.
+            if suppliedID != nil || next == nil {
+                cancelUpload?()
+                cancelUpload = nil
+                queue.resetVisitor(defaults: defaults)
+                flushing = false
+                visitorId = VisitorID()
+                nextAttempt = .distantPast
+                consecutiveFailures = 0
+            }
+            suppliedID = next
+            CrashWatcher.noteScreen("")
+        }
+    }
 
     func start() {
         startTimer()
@@ -87,15 +124,21 @@ final class UmamiClient {
     /// which is what the dashboard's Overview tab counts.
     func screen(_ name: String, _ data: [String: AnalyticsValue] = [:]) {
         let path = name.hasPrefix("/") ? name : "/" + name
-        CrashWatcher.noteScreen(path)
         let title = path == "/" ? nil : String(path.dropFirst())
-        enqueue(Event(name: nil, url: path, title: title, data: data))
+        enqueue(Event(name: nil, url: path, title: title, data: data), screen: path)
     }
 
-    private func enqueue(_ event: Event) {
+    private func enqueue(_ makeEvent: @autoclosure () -> Event, screen: String? = nil) {
+        let started = currentGeneration
         guard isEnabled else { return }
+        // Converting an error to NSError can call back into the app.
+        let event = makeEvent()
         work.async {
-            self.queue.append(event)
+            guard started == self.currentGeneration else { return }
+            if let screen { CrashWatcher.noteScreen(screen) }
+            var queued = event
+            queued.visitorID = self.suppliedID
+            self.queue.append(queued)
             if self.queue.count >= self.config.batchSize {
                 self.flushLocked()
             }
@@ -111,15 +154,19 @@ final class UmamiClient {
         guard isEnabled, !flushing, queue.count > 0, Date() >= nextAttempt else { return }
         let batch = queue.peekBatch(config.batchSize)
         guard !batch.isEmpty else { return }
-        let visitor = visitorId.current()
+        let session = visitorId
+        let visitor = session.current()
         let payloads = batch.map {
-            PayloadBuilder.build(event: $0, config: config, device: deviceInfo, visitorId: visitor)
+            PayloadBuilder.build(event: $0, config: config, device: deviceInfo, visitorId: $0.visitorID ?? visitor)
         }
         let userAgent = PayloadBuilder.userAgent(device: deviceInfo)
         flushing = true
-        uploader.send(payloads, to: config.baseURL, userAgent: userAgent) { [weak self] success in
+        cancelUpload = uploader.send(payloads, to: config.baseURL, userAgent: userAgent) { [weak self] success in
             guard let self else { return }
             self.work.async {
+                // A late response cannot throttle or finish the next session.
+                guard session === self.visitorId else { return }
+                self.cancelUpload = nil
                 self.flushing = false
                 if success {
                     self.queue.remove(batch)

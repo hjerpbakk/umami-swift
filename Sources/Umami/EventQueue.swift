@@ -25,7 +25,8 @@ final class EventQueue {
     }
 
     func peekBatch(_ n: Int) -> [Event] {
-        Array(events.prefix(n))
+        guard let first = events.first else { return [] }
+        return Array(events.prefix(n).prefix { $0.visitorID == first.visitorID })
     }
 
     /// Removes the given events by identity (not position), so events evicted
@@ -37,9 +38,17 @@ final class EventQueue {
         persist()
     }
 
+    func resetVisitor(defaults: UserDefaults) {
+        defaults.set(true, forKey: UmamiClient.resetPending)
+        events.removeAll()
+        if unlink(fileURL.path) == 0 || errno == ENOENT {
+            defaults.removeObject(forKey: UmamiClient.resetPending)
+        }
+    }
+
     private func persist() {
         do {
-            let data = try JSONEncoder().encode(events)
+            let data = try JSONEncoder().encode(events.filter { $0.visitorID == nil })
             try data.write(to: fileURL, options: .atomic)
         } catch {
             // Persistence is best-effort; never crash the host app.
