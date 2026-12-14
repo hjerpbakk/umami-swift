@@ -29,6 +29,9 @@ struct DeviceInfo: Sendable, Equatable {
 }
 
 extension DeviceInfo {
+    static let omitted = DeviceInfo(appVersion: "", build: "", osName: "", osVersion: "",
+                                    deviceModel: "", locale: "", screen: "")
+
     static func current(bundle: Bundle = .main) -> DeviceInfo {
         let info = bundle.infoDictionary ?? [:]
         let appVersion = info["CFBundleShortVersionString"] as? String ?? "0"

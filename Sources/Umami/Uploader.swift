@@ -16,6 +16,10 @@ struct NetworkUploader: EventUploader {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        if payloads.first?.payload.language == nil {
+            // Prevent URLSession from supplying the user's preferred languages.
+            request.setValue("*", forHTTPHeaderField: "Accept-Language")
+        }
         do {
             request.httpBody = try JSONEncoder().encode(payloads)
         } catch {

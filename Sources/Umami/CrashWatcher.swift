@@ -15,6 +15,7 @@ enum CrashWatcher {
     nonisolated(unsafe) private static var appVersion: String?
     nonisolated(unsafe) private static var build: String?
     nonisolated(unsafe) private static var image: CrashImage?
+    nonisolated(unsafe) private static var includeDeviceMetadata = true
 
     // Everything the signal handler touches is prepared up front, so the
     // handler itself only reads memory and calls open/write/close, which are
@@ -32,10 +33,12 @@ enum CrashWatcher {
 
     private static let fatalSignals: [Int32] = [SIGABRT, SIGILL, SIGSEGV, SIGFPE, SIGBUS, SIGTRAP]
 
-    static func install(markerURL url: URL, device: DeviceInfo) {
+    static func install(markerURL url: URL, device: DeviceInfo, includeDeviceMetadata: Bool = true) {
         guard !installed else { return }
         installed = true
-        prepare(markerURL: url, device: device, image: CrashImage.containing(#dsohandle))
+        prepare(markerURL: url, device: device,
+                image: includeDeviceMetadata ? CrashImage.containing(#dsohandle) : nil,
+                includeDeviceMetadata: includeDeviceMetadata)
         previousExceptionHandler = NSGetUncaughtExceptionHandler()
         NSSetUncaughtExceptionHandler { exception in
             CrashWatcher.uncaughtException(exception)
@@ -45,11 +48,13 @@ enum CrashWatcher {
 
     /// Sets the details every marker carries. Separate from `install` so tests
     /// can write markers without installing handlers.
-    static func prepare(markerURL url: URL, device: DeviceInfo, image: CrashImage?) {
+    static func prepare(markerURL url: URL, device: DeviceInfo, image: CrashImage?,
+                        includeDeviceMetadata: Bool = true) {
         markerURL = url
-        appVersion = device.appVersion
-        build = device.build
-        self.image = image
+        self.includeDeviceMetadata = includeDeviceMetadata
+        appVersion = includeDeviceMetadata ? device.appVersion : nil
+        build = includeDeviceMetadata ? device.build : nil
+        self.image = includeDeviceMetadata ? image : nil
         markerPath = Array(url.path.utf8CString)
         signalHeaders = fatalSignals.map { sig in
             (sig, Array(marker(kind: .signal, name: signalName(sig), code: Int(sig)).header.utf8))
@@ -95,8 +100,8 @@ enum CrashWatcher {
                                 returnAddresses: [UInt]? = nil) {
         let addresses = returnAddresses ?? exception.callStackReturnAddresses.map(\.uintValue)
         var crash = marker(kind: .exception, name: sanitized(exception.name.rawValue), code: 0)
-        crash.screen = currentScreen()
-        if let image {
+        crash.screen = includeDeviceMetadata ? currentScreen() : nil
+        if includeDeviceMetadata, let image {
             // Return addresses point past the call; minus one maps to the call itself.
             crash.frames = Array(addresses.filter { $0 > image.start && image.contains($0) }
                 .prefix(maxFrames).map { $0 - image.start - 1 })
@@ -160,7 +165,7 @@ enum CrashWatcher {
         guard fd >= 0 else { return }
         defer { close(fd) }
         signalHeaders[headerIndex].bytes.withUnsafeBufferPointer { writeBytes(fd, $0) }
-        let screen = min(screenLength, screenCapacity)
+        let screen = includeDeviceMetadata ? min(screenLength, screenCapacity) : 0
         if screen > 0 {
             screenPrefix.withUnsafeBufferPointer { writeBytes(fd, $0) }
             writeBytes(fd, UnsafeBufferPointer(start: screenBuffer, count: screen))

@@ -1,13 +1,24 @@
 enum PayloadBuilder {
     static func build(event: Event, config: Configuration,
                       device: DeviceInfo, visitorId: String) -> UmamiPayload {
-        var data: [String: AnalyticsValue] = [
-            "app_version": .string(device.appVersion),
-            "build": .string(device.build),
-            "os_version": .string(device.osVersion),
-            "device_model": .string(device.deviceModel),
-        ]
+        var data: [String: AnalyticsValue] = [:]
+        if config.includeDeviceMetadata {
+            data = [
+                "app_version": .string(device.appVersion),
+                "build": .string(device.build),
+                "os_version": .string(device.osVersion),
+                "device_model": .string(device.deviceModel),
+            ]
+        }
         for (key, value) in event.data { data[key] = value } // caller overrides metadata
+
+        // An offline crash may have been queued before the setting changed.
+        let redactCrash = !config.includeDeviceMetadata && event.name == "error_app_crashed"
+        if redactCrash {
+            for key in ["app_version", "build", "last_screen", "crash_image", "crash_frames"] {
+                data.removeValue(forKey: key)
+            }
+        }
 
         return UmamiPayload(payload: .init(
             website: config.websiteId,
@@ -15,9 +26,9 @@ enum PayloadBuilder {
             id: visitorId,
             name: event.name,
             title: event.title,
-            url: event.url ?? "/",
-            language: device.locale,
-            screen: device.screen,
+            url: redactCrash ? "/" : event.url ?? "/",
+            language: config.includeDeviceMetadata ? device.locale : nil,
+            screen: config.includeDeviceMetadata ? device.screen : nil,
             data: data))
     }
 
@@ -35,5 +46,12 @@ enum PayloadBuilder {
             ? "iPad; CPU OS \(underscored)"
             : "iPhone; CPU iPhone OS \(underscored)"
         return "Mozilla/5.0 (\(platform) like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(device.osVersion) Mobile/15E148 Safari/604.1"
+    }
+
+    static func userAgent(device: DeviceInfo, includeDeviceMetadata: Bool) -> String {
+        guard includeDeviceMetadata else {
+            return "Mozilla/5.0 (Macintosh; Intel Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
+        }
+        return userAgent(device: device)
     }
 }

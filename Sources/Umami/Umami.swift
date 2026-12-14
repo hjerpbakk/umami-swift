@@ -16,7 +16,8 @@ public enum Umami {
                                  baseURL: URL,
                                  flushInterval: TimeInterval = 15,
                                  maxQueueSize: Int = 500,
-                                 reportCrashes: Bool = true) {
+                                 reportCrashes: Bool = true,
+                                 includeDeviceMetadata: Bool = true) {
         lock.lock(); defer { lock.unlock() }
         guard client == nil else {
             log.debug("Umami.configure called more than once; ignoring")
@@ -24,10 +25,10 @@ public enum Umami {
         }
         let config = Configuration(websiteId: websiteId, host: host, baseURL: baseURL,
                                    flushInterval: flushInterval, maxQueueSize: maxQueueSize,
-                                   batchSize: 20)
+                                   batchSize: 20, includeDeviceMetadata: includeDeviceMetadata)
         // 1.0 and 1.1 stored a persistent install id; updating removes it.
         VisitorID.removeLegacyInstallId()
-        let device = DeviceInfo.current()
+        let device = includeDeviceMetadata ? DeviceInfo.current() : DeviceInfo.omitted
         let c = UmamiClient(config: config,
                             deviceInfo: device,
                             visitorId: VisitorID(),
@@ -39,7 +40,8 @@ public enum Umami {
         client = c
         c.start()
         if reportCrashes {
-            CrashWatcher.install(markerURL: CrashMarkerStore.defaultFileURL(), device: device)
+            CrashWatcher.install(markerURL: CrashMarkerStore.defaultFileURL(), device: device,
+                                 includeDeviceMetadata: includeDeviceMetadata)
         }
     }
 

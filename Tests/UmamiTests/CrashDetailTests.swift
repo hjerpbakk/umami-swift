@@ -107,6 +107,24 @@ final class CrashDetailTests: XCTestCase {
         XCTAssertEqual(marker?.frames, [0x4000])
     }
 
+    func testCrashMarkerOmitsAppAndDeviceDetailsWhenOptedOut() {
+        let url = tempMarker()
+        CrashWatcher.prepare(markerURL: url, device: device(), image: image,
+                             includeDeviceMetadata: false)
+        CrashWatcher.noteScreen("/private-screen")
+        let exception = NSException(name: .rangeException, reason: "secret", userInfo: nil)
+        CrashWatcher.handleException(exception, markerURL: url,
+                                     returnAddresses: [image.start + 0x4001])
+
+        let marker = CrashMarkerStore.consume(at: url)
+        XCTAssertEqual(marker?.name, "NSRangeException")
+        XCTAssertNil(marker?.appVersion)
+        XCTAssertNil(marker?.build)
+        XCTAssertNil(marker?.image)
+        XCTAssertNil(marker?.screen)
+        XCTAssertTrue(marker?.frames.isEmpty == true)
+    }
+
     // MARK: Image lookup
 
     func testCurrentImageContainsThisCode() throws {
@@ -147,5 +165,35 @@ final class CrashDetailTests: XCTestCase {
         XCTAssertEqual(crash.data["build"], .string("40"))
         XCTAssertEqual(crash.data["crash_image"], .string(image.uuid))
         XCTAssertEqual(crash.data["crash_frames"], .string("0x1a2b4 0x1fff"))
+    }
+
+    func testOptedOutCrashReportKeepsOnlyCrashIdentifiers() {
+        let markerURL = tempMarker()
+        CrashMarkerStore.write(CrashMarker(kind: .signal, name: "SIGTRAP", code: 5,
+                                           appVersion: "2026.2", build: "40",
+                                           image: image.uuid, screen: "/settings",
+                                           frames: [0x1a2b4]), to: markerURL)
+        let queue = EventQueue(fileURL: FileManager.default.temporaryDirectory
+            .appendingPathComponent("umami-q-\(UUID().uuidString).json"), maxSize: 500)
+        var config = Configuration(websiteId: "w", host: "app.ios",
+                                   baseURL: URL(string: "https://x.test")!,
+                                   flushInterval: 3600, maxQueueSize: 500, batchSize: 20)
+        config.includeDeviceMetadata = false
+        let client = UmamiClient(config: config, deviceInfo: device(), visitorId: VisitorID(),
+                                 queue: queue, uploader: RecordingUploader(),
+                                 defaults: UserDefaults(suiteName: "umami.detail.\(UUID().uuidString)")!,
+                                 crashMarkerURL: markerURL)
+        client.start()
+        client.drainForTesting()
+
+        let crash = queue.peekBatch(1)[0]
+        XCTAssertEqual(crash.name, "error_app_crashed")
+        XCTAssertNil(crash.url)
+        XCTAssertEqual(crash.data["error_type"], .string("SIGTRAP"))
+        XCTAssertNil(crash.data["app_version"])
+        XCTAssertNil(crash.data["build"])
+        XCTAssertNil(crash.data["last_screen"])
+        XCTAssertNil(crash.data["crash_image"])
+        XCTAssertNil(crash.data["crash_frames"])
     }
 }

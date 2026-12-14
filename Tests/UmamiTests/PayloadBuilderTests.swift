@@ -43,6 +43,28 @@ final class PayloadBuilderTests: XCTestCase {
         XCTAssertEqual(payload.payload.data["app_version"], .string("override"))
     }
 
+    func testOptOutOmitsAutomaticMetadataButKeepsCallerData() throws {
+        var config = fixtureConfig()
+        config.includeDeviceMetadata = false
+        let payload = PayloadBuilder.build(event: Event(name: "e", data: ["custom": "kept"]),
+                                           config: config, device: fixtureDevice(), visitorId: "x")
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(payload)) as! [String: Any]
+        let p = json["payload"] as! [String: Any]
+        XCTAssertNil(p["language"])
+        XCTAssertNil(p["screen"])
+        let data = p["data"] as! [String: Any]
+        XCTAssertNil(data["app_version"])
+        XCTAssertNil(data["build"])
+        XCTAssertNil(data["os_version"])
+        XCTAssertNil(data["device_model"])
+        XCTAssertEqual(data["custom"] as? String, "kept")
+    }
+
+    func testOptOutUsesBrowserShapedGenericAgent() {
+        XCTAssertTrue(PayloadBuilder.userAgent(device: fixtureDevice(), includeDeviceMetadata: false)
+            .contains("Mozilla/5.0"))
+    }
+
     func testPageviewOmitsNameAndCarriesPathAndTitle() throws {
         let event = Event(name: nil, url: "/calendar", title: "calendar", data: [:])
         let payload = PayloadBuilder.build(event: event, config: fixtureConfig(),
