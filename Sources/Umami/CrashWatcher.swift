@@ -11,6 +11,9 @@ enum CrashWatcher {
     nonisolated(unsafe) private static var markerURL: URL?
     nonisolated(unsafe) private static var previousExceptionHandler: (@convention(c) (NSException) -> Void)?
     nonisolated(unsafe) private static var installed = false
+    /// Set while analytics is off, so a crash then leaves no marker. A plain
+    /// flag, since the signal handler can't read `UserDefaults`.
+    nonisolated(unsafe) static var paused = false
 
     nonisolated(unsafe) private static var appVersion: String?
     nonisolated(unsafe) private static var build: String?
@@ -93,6 +96,7 @@ enum CrashWatcher {
     /// `reason` and `userInfo` can carry user content and are never read.
     static func handleException(_ exception: NSException, markerURL: URL,
                                 returnAddresses: [UInt]? = nil) {
+        guard !paused else { return }
         let addresses = returnAddresses ?? exception.callStackReturnAddresses.map(\.uintValue)
         var crash = marker(kind: .exception, name: sanitized(exception.name.rawValue), code: 0)
         crash.screen = currentScreen()
@@ -153,6 +157,7 @@ enum CrashWatcher {
     /// exception writes its own and then aborts, and its name says more than
     /// SIGABRT.
     static func writeSignalMarker(_ sig: Int32, pc: UInt, fp: UInt, stackLow: UInt, stackHigh: UInt) {
+        guard !paused else { return }
         var headerIndex = -1
         for i in 0..<signalHeaders.count where signalHeaders[i].sig == sig { headerIndex = i }
         guard headerIndex >= 0, markerPath.count > 1 else { return }

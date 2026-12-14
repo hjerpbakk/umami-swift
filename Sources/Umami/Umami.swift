@@ -35,8 +35,10 @@ public enum Umami {
                                               maxSize: maxQueueSize),
                             uploader: NetworkUploader(session: .shared),
                             defaults: .standard,
-                            crashMarkerURL: reportCrashes ? CrashMarkerStore.defaultFileURL() : nil)
+                            crashMarkerURL: CrashMarkerStore.defaultFileURL(),
+                            reportCrashes: reportCrashes)
         client = c
+        CrashWatcher.paused = !EnabledFlag.get()
         c.start()
         if reportCrashes {
             CrashWatcher.install(markerURL: CrashMarkerStore.defaultFileURL(), device: device)
@@ -63,9 +65,61 @@ public enum Umami {
         currentClient()?.error(name, error)
     }
 
-    public static func setEnabled(_ enabled: Bool) { EnabledFlag.set(enabled) }
+    /// Pauses or resumes analytics. Pausing keeps queued events on the device
+    /// and sends them after `setEnabled(true)`. To erase them, use
+    /// `withdrawConsent()`.
+    public static func setEnabled(_ enabled: Bool) {
+        lock.lock(); defer { lock.unlock() }
+        if let client {
+            client.setEnabled(enabled)
+            return
+        }
+        setBeforeConfigure(enabled)
+    }
 
-    public static var isEnabled: Bool { EnabledFlag.get() }
+    static func setBeforeConfigure(_ enabled: Bool, defaults: UserDefaults = .standard,
+                                   queue: URL = EventQueue.defaultFileURL(createDirectory: false),
+                                   marker: URL = CrashMarkerStore.defaultFileURL(createDirectory: false)) {
+        let pending = UmamiClient.purgePendingKey
+        if enabled && defaults.bool(forKey: pending) {
+            clearPendingFiles(defaults, queue: queue, marker: marker)
+        }
+        let allowed = enabled && !defaults.bool(forKey: pending)
+        EnabledFlag.set(allowed, defaults)
+        CrashWatcher.paused = !allowed
+    }
+
+    /// Withdraws consent: turns analytics off like `setEnabled(false)` and
+    /// erases everything not yet sent (queued events, a pending crash report,
+    /// the last screen name). An upload in flight is cancelled, though bytes
+    /// already on the wire can't be recalled. After a later
+    /// `setEnabled(true)` the app counts as a new visitor. Synchronous: when
+    /// it returns, nothing from before can be sent. Safe to call before
+    /// `configure`. If the files can't be deleted now, the next `configure`
+    /// retries cleanup. If cleanup still fails, analytics stays disabled.
+    public static func withdrawConsent() {
+        lock.lock(); defer { lock.unlock() }
+        if let client {
+            client.withdrawConsent()
+            return
+        }
+        VisitorID.removeLegacyInstallId()
+        EnabledFlag.set(false)
+        CrashWatcher.paused = true
+        CrashWatcher.noteScreen("")
+        UserDefaults.standard.set(true, forKey: UmamiClient.purgePendingKey)
+        clearPendingFiles(.standard, queue: EventQueue.defaultFileURL(createDirectory: false),
+                          marker: CrashMarkerStore.defaultFileURL(createDirectory: false))
+    }
+
+    private static func clearPendingFiles(_ defaults: UserDefaults, queue: URL, marker: URL) {
+        let cleared = [queue, marker].map(EventQueue.erase)
+        if !cleared.contains(false) { defaults.removeObject(forKey: UmamiClient.purgePendingKey) }
+    }
+
+    public static var isEnabled: Bool {
+        EnabledFlag.get() && !UserDefaults.standard.bool(forKey: UmamiClient.purgePendingKey)
+    }
 
     public static func flush() { currentClient()?.flush() }
 

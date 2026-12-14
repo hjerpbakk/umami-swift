@@ -89,8 +89,8 @@ struct CrashMarker: Equatable {
 /// Persists a `CrashMarker` as a small text file next to the event queue,
 /// written at crash time and consumed on the next launch.
 enum CrashMarkerStore {
-    static func defaultFileURL() -> URL {
-        EventQueue.defaultFileURL().deletingLastPathComponent()
+    static func defaultFileURL(createDirectory: Bool = true) -> URL {
+        EventQueue.defaultFileURL(createDirectory: createDirectory).deletingLastPathComponent()
             .appendingPathComponent("crash-marker")
     }
 

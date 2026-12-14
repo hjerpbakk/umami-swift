@@ -37,12 +37,28 @@ final class EventQueue {
         persist()
     }
 
-    private func persist() {
+    /// Drops every event in memory and on disk. Returns `false` when the file
+    /// still holds the old events, so the caller can retry on the next launch.
+    @discardableResult
+    func removeAll() -> Bool {
+        events.removeAll()
+        return Self.erase(fileURL) || persist()
+    }
+
+    /// Missing is safe. Treat an inaccessible file as still pending.
+    static func erase(_ url: URL) -> Bool {
+        unlink(url.path) == 0 || errno == ENOENT
+    }
+
+    @discardableResult
+    private func persist() -> Bool {
         do {
             let data = try JSONEncoder().encode(events)
             try data.write(to: fileURL, options: .atomic)
+            return true
         } catch {
             // Persistence is best-effort; never crash the host app.
+            return false
         }
     }
 
@@ -59,12 +75,12 @@ final class EventQueue {
         }
     }
 
-    static func defaultFileURL() -> URL {
+    static func defaultFileURL(createDirectory: Bool = true) -> URL {
         let fm = FileManager.default
         let base = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? fm.temporaryDirectory
         let dir = base.appendingPathComponent("Umami", isDirectory: true)
-        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        if createDirectory { try? fm.createDirectory(at: dir, withIntermediateDirectories: true) }
         return dir.appendingPathComponent("queue.json")
     }
 }

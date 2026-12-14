@@ -27,6 +27,12 @@ final class VisitorID {
         return id
     }
 
+    /// Replaces the id at once, so events after a consent withdrawal and a
+    /// later opt-in can't be linked to the ones before it.
+    func rotate() {
+        id = UUID().uuidString
+    }
+
     /// Versions 1.0 and 1.1 stored a persistent install id in `UserDefaults`
     /// and sent it as the visitor. Deleting it here means updating the package
     /// also removes the identifier from the device.
