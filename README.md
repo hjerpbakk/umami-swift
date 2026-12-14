@@ -53,7 +53,7 @@ Umami.setEnabled(false)
 
 `configure` also takes `flushInterval` (default 15 seconds) and `maxQueueSize` (default 500), if you want to tune how often and how much gets sent.
 
-Automatic app and device metadata is included by default. Pass `includeDeviceMetadata: false` to omit the app version, build, operating system, device model, screen size, and language from event payloads and request headers. Crash events then include the exception or signal type and code, without app version, build, screen, binary UUID, or code offsets. Requests use a fixed Safari-style user agent for bot filtering and `Accept-Language: *`. The dashboard may show a generic platform. Caller data remains unchanged except for reserved crash fields on `error_app_crashed`.
+Automatic app and device metadata is included by default. Pass `includeDeviceMetadata: false` to omit the app version, build, operating system, device model, screen size, and language from event payloads and request headers. Crash events then include the exception or signal type and code, without app version, build, screen, binary UUID, or code offsets. Requests use a fixed Safari-style user agent for bot filtering and `Accept-Language: *`. The dashboard may classify all platforms as macOS desktop. Analytics requests disable automatic cookie handling in both modes. Caller data remains unchanged except for reserved crash fields on `error_app_crashed`.
 
 Event data values are passed as `AnalyticsValue`, which supports string, int, double, and bool literals directly, as in the `level_completed` example above.
 

@@ -31,6 +31,7 @@ final class UploaderTests: XCTestCase {
         let req = MockURLProtocol.lastRequest!
         XCTAssertEqual(req.url?.absoluteString, "https://x.test/api/batch")
         XCTAssertEqual(req.httpMethod, "POST")
+        XCTAssertFalse(req.httpShouldHandleCookies)
         XCTAssertEqual(req.value(forHTTPHeaderField: "Content-Type"), "application/json")
         XCTAssertEqual(req.value(forHTTPHeaderField: "User-Agent"), "UA/1.0")
 
@@ -75,6 +76,7 @@ final class UploaderTests: XCTestCase {
         client.flush()
         wait(for: [sent], timeout: 2)
         let request = try XCTUnwrap(MockURLProtocol.lastRequest)
+        XCTAssertFalse(request.httpShouldHandleCookies)
         XCTAssertEqual(request.value(forHTTPHeaderField: "Accept-Language"), "*")
         let ua = try XCTUnwrap(request.value(forHTTPHeaderField: "User-Agent"))
         XCTAssertTrue(ua.contains("Safari/"))
