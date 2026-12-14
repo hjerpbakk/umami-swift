@@ -9,7 +9,8 @@ import UIKit
 final class UmamiClient {
     private let config: Configuration
     private let deviceInfo: DeviceInfo
-    private let visitorId: VisitorID
+    private var visitorId: VisitorID
+    private var suppliedID: String?
     private let queue: EventQueue
     private let uploader: EventUploader
     private let defaults: UserDefaults
@@ -41,6 +42,19 @@ final class UmamiClient {
     var isEnabled: Bool { EnabledFlag.get(defaults) }
 
     func setEnabled(_ enabled: Bool) { EnabledFlag.set(enabled, defaults) }
+
+    /// Serialized with enqueue and flush. Never carry offline activity
+    /// across an account boundary, even when signing out while paused.
+    func setVisitorID(_ id: String?) {
+        work.sync {
+            let next = id.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
+            if let next { guard isEnabled, next != suppliedID else { return } }
+            queue.discardIdentifiedEvents()
+            suppliedID = next
+            visitorId = VisitorID()
+            CrashWatcher.noteScreen("")
+        }
+    }
 
     func start() {
         startTimer()
@@ -79,23 +93,30 @@ final class UmamiClient {
     /// Reports a handled error as a custom event named `error_<name>`,
     /// carrying only the error's type, domain, and code.
     func error(_ name: String, _ error: (any Error)? = nil) {
+        // Bridging an app error to NSError may run arbitrary app code.
+        // Discard it if the visitor changes during that conversion.
+        guard isEnabled else { return }
+        let visitor = work.sync { visitorId }
         let prefixed = name.hasPrefix("error_") ? name : "error_" + name
-        enqueue(Event(name: prefixed, data: ErrorMetadata.data(for: error)))
+        enqueue(Event(name: prefixed, data: ErrorMetadata.data(for: error)), expectedVisitor: visitor)
     }
 
     /// Records a screen view as a pageview (a payload without an event name),
     /// which is what the dashboard's Overview tab counts.
     func screen(_ name: String, _ data: [String: AnalyticsValue] = [:]) {
         let path = name.hasPrefix("/") ? name : "/" + name
-        CrashWatcher.noteScreen(path)
         let title = path == "/" ? nil : String(path.dropFirst())
-        enqueue(Event(name: nil, url: path, title: title, data: data))
+        enqueue(Event(name: nil, url: path, title: title, data: data), screen: path)
     }
 
-    private func enqueue(_ event: Event) {
+    private func enqueue(_ event: Event, screen: String? = nil, expectedVisitor: VisitorID? = nil) {
         guard isEnabled else { return }
         work.async {
-            self.queue.append(event)
+            if let expectedVisitor, expectedVisitor !== self.visitorId { return }
+            if let screen { CrashWatcher.noteScreen(screen) }
+            var queued = event
+            queued.visitorID = self.suppliedID
+            self.queue.append(queued)
             if self.queue.count >= self.config.batchSize {
                 self.flushLocked()
             }
@@ -113,7 +134,7 @@ final class UmamiClient {
         guard !batch.isEmpty else { return }
         let visitor = visitorId.current()
         let payloads = batch.map {
-            PayloadBuilder.build(event: $0, config: config, device: deviceInfo, visitorId: visitor)
+            PayloadBuilder.build(event: $0, config: config, device: deviceInfo, visitorId: $0.visitorID ?? visitor)
         }
         let userAgent = PayloadBuilder.userAgent(device: deviceInfo)
         flushing = true

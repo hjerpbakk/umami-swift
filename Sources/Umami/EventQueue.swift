@@ -37,9 +37,13 @@ final class EventQueue {
         persist()
     }
 
+    func discardIdentifiedEvents() {
+        events.removeAll { $0.visitorID != nil }
+    }
+
     private func persist() {
         do {
-            let data = try JSONEncoder().encode(events)
+            let data = try JSONEncoder().encode(events.filter { $0.visitorID == nil })
             try data.write(to: fileURL, options: .atomic)
         } catch {
             // Persistence is best-effort; never crash the host app.

@@ -57,7 +57,7 @@ Event data values are passed as `AnalyticsValue`, which supports string, int, do
 
 ## How it maps to Umami
 
-- Every event carries a random visitor id that lives in memory only and rotates when the calendar day changes. Nothing is stored on the device, so usage on different days can never be linked. Since the id dies with the process, each app launch in practice counts as a new visitor; a day is the id's ceiling, not its typical lifetime. This mirrors the anonymous, cookieless model Umami uses on the web, where visitors are a rotating server-side hash rather than a stored identifier.
+- By default, every event carries a random visitor id that lives in memory only and rotates when the calendar day changes. Nothing is stored on the device, so usage on different days can never be linked. Since the id dies with the process, each app launch in practice counts as a new visitor; a day is the id's ceiling, not its typical lifetime. This mirrors the anonymous, cookieless model Umami uses on the web, where visitors are a rotating server-side hash rather than a stored identifier.
 - A pageview for `/` and an `app_started` event are sent on launch and each time the app returns to the foreground. The pageview is what populates the dashboard's Overview tab (visitors, visits, views); custom events alone only show up under Events.
 - `Umami.screen("settings")` sends a pageview for `/settings`, so screens show up in the pages list and add to the view count. Use it if you want per-screen numbers; skip it if launches are enough.
 - Anything passed as event data (like `level` and `won` above) shows up as metadata on the event in Umami.
@@ -73,6 +73,14 @@ Event data values are passed as `AnalyticsValue`, which supports string, int, do
   It finds the dSYM by UUID through Spotlight, which indexes Xcode's archives. Frames in Apple's frameworks are left out, so a crash deep inside UIKit shows the app code that called it.
 - On macOS there's no foreground/background lifecycle to hook into, so `app_started` only fires once, on launch, and one run of the app counts as one session. Events are still sent while the app runs, on the periodic flush timer, and anything not yet sent when the app quits is kept on disk and sent the next time it launches.
 - On watchOS the same lifecycle hooks exist as on iOS: entering the background flushes the queue, and returning to the foreground sends a new launch pageview and `app_started`. Watch apps are backgrounded aggressively, so expect more, shorter sessions than on iPhone. If a watch app and its iPhone app share one website id, prefix the watch screen and event names (for example `watch-menu` and `watch_game_started`) so the platforms stay distinguishable.
+
+## Optional visitor id
+
+After configuration and consent, call `Umami.setVisitorID(opaqueID)` to associate subsequent events with an installation or account. Use a random opaque value. Never pass an email address, username or authentication token. The app owns consent, storage, rotation and account changes. Supply the id again on each launch. Earlier events, including the launch pageview, keep the default visitor policy.
+
+Call `Umami.setVisitorID(nil)` at sign-out, even when paused. This starts a fresh temporary visitor. Changing or clearing an id discards unsent identified events. An upload already in progress can still arrive under its original id. Identified events stay in memory and disappear at process exit. Crash markers carry no visitor id and are reported under the default visitor on restart.
+
+Reusing an id can link sessions or devices. Review privacy disclosures for your own use of identifiers. The privacy and App Store guidance below assumes the default visitor policy.
 
 ## Privacy
 

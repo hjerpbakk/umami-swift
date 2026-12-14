@@ -43,6 +43,12 @@ public enum Umami {
         }
     }
 
+    /// Assign an opaque id after consent and configuration. Pass nil at
+    /// sign-out to discard pending identified events and reset the visitor.
+    public static func setVisitorID(_ id: String?) {
+        currentClient()?.setVisitorID(id)
+    }
+
     public static func track(_ name: String, _ data: [String: AnalyticsValue] = [:]) {
         currentClient()?.track(name, data)
     }
