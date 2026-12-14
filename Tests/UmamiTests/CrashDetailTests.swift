@@ -16,6 +16,7 @@ final class CrashDetailTests: XCTestCase {
                                    uuid: "0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0")
 
     override func tearDown() {
+        CrashWatcher.prepare(markerURL: tempMarker(), device: device(), image: nil)
         CrashWatcher.noteScreen("/")
         super.tearDown()
     }
@@ -123,6 +124,19 @@ final class CrashDetailTests: XCTestCase {
         XCTAssertNil(marker?.image)
         XCTAssertNil(marker?.screen)
         XCTAssertTrue(marker?.frames.isEmpty == true)
+    }
+
+    func testMinimalSignalMarker() throws {
+        let url = tempMarker()
+        CrashWatcher.prepare(markerURL: url, device: device(), image: image, includeDeviceMetadata: false)
+        CrashWatcher.noteScreen("/settings")
+        CrashWatcher.writeSignalMarker(SIGSEGV, pc: image.start + 1, fp: 0, stackLow: 0, stackHigh: 0)
+        let marker = try XCTUnwrap(CrashMarkerStore.consume(at: url))
+        XCTAssertNil(marker.appVersion)
+        XCTAssertNil(marker.build)
+        XCTAssertNil(marker.image)
+        XCTAssertNil(marker.screen)
+        XCTAssertTrue(marker.frames.isEmpty)
     }
 
     // MARK: Image lookup
