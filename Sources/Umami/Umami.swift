@@ -74,8 +74,19 @@ public enum Umami {
             client.setEnabled(enabled)
             return
         }
-        EnabledFlag.set(enabled)
-        CrashWatcher.paused = !enabled
+        setBeforeConfigure(enabled)
+    }
+
+    static func setBeforeConfigure(_ enabled: Bool, defaults: UserDefaults = .standard,
+                                   queue: URL = EventQueue.defaultFileURL(createDirectory: false),
+                                   marker: URL = CrashMarkerStore.defaultFileURL(createDirectory: false)) {
+        let pending = UmamiClient.purgePendingKey
+        if enabled && defaults.bool(forKey: pending) {
+            clearPendingFiles(defaults, queue: queue, marker: marker)
+        }
+        let allowed = enabled && !defaults.bool(forKey: pending)
+        EnabledFlag.set(allowed, defaults)
+        CrashWatcher.paused = !allowed
     }
 
     /// Withdraws consent: turns analytics off like `setEnabled(false)` and
@@ -97,13 +108,18 @@ public enum Umami {
         CrashWatcher.paused = true
         CrashWatcher.noteScreen("")
         UserDefaults.standard.set(true, forKey: UmamiClient.purgePendingKey)
-        let files = [EventQueue.defaultFileURL(createDirectory: false), CrashMarkerStore.defaultFileURL(createDirectory: false)]
-        if files.map(EventQueue.erase).allSatisfy({ $0 }) {
-            UserDefaults.standard.removeObject(forKey: UmamiClient.purgePendingKey)
-        }
+        clearPendingFiles(.standard, queue: EventQueue.defaultFileURL(createDirectory: false),
+                          marker: CrashMarkerStore.defaultFileURL(createDirectory: false))
     }
 
-    public static var isEnabled: Bool { EnabledFlag.get() }
+    private static func clearPendingFiles(_ defaults: UserDefaults, queue: URL, marker: URL) {
+        let cleared = [queue, marker].map(EventQueue.erase)
+        if !cleared.contains(false) { defaults.removeObject(forKey: UmamiClient.purgePendingKey) }
+    }
+
+    public static var isEnabled: Bool {
+        EnabledFlag.get() && !UserDefaults.standard.bool(forKey: UmamiClient.purgePendingKey)
+    }
 
     public static func flush() { currentClient()?.flush() }
 

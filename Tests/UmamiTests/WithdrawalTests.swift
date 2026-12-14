@@ -251,4 +251,21 @@ final class WithdrawalTests: XCTestCase {
         second.drainForTesting()
         XCTAssertEqual(names(recorder), ["new"])
     }
+
+    func testEnableBeforeConfigurationRequiresSuccessfulCleanup() throws {
+        let defaults = makeDefaults(), file = tempFile(), marker = tempFile()
+        defaults.set(true, forKey: UmamiClient.purgePendingKey)
+        try Data("old".utf8).write(to: file)
+        try FileManager.default.createDirectory(at: marker, withIntermediateDirectories: false)
+        Umami.setBeforeConfigure(true, defaults: defaults, queue: file, marker: marker)
+        XCTAssertFalse(EnabledFlag.get(defaults))
+        XCTAssertTrue(CrashWatcher.paused)
+        XCTAssertTrue(defaults.bool(forKey: UmamiClient.purgePendingKey))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        try FileManager.default.removeItem(at: marker)
+        Umami.setBeforeConfigure(true, defaults: defaults, queue: file, marker: marker)
+        XCTAssertTrue(EnabledFlag.get(defaults))
+        XCTAssertFalse(CrashWatcher.paused)
+        XCTAssertFalse(defaults.bool(forKey: UmamiClient.purgePendingKey))
+    }
 }
