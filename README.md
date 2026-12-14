@@ -103,3 +103,48 @@ Five write-ups go deeper than this README:
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## Analytics without crash capture
+
+Select the `UmamiCore` product for independent clients with no crash handlers,
+disk queue or shared preferences. The existing `Umami` product keeps its API.
+
+```swift
+import Foundation
+import UmamiCore
+
+var policy = UmamiCore.Configuration(websiteID: websiteID, hostname: "app.example", baseURL: endpoint)
+policy.screens = ["/library"]
+policy.events = ["play": ["mode": .choice(["manual", "auto"])]]
+policy.metadata = ["platform": .choice("iOS")]
+let analytics = AnalyticsClient(policy)
+analytics.updateConsent(.usage) // Only after permission
+analytics.screen("/library")
+analytics.track("play", ["mode": .choice("manual")])
+let localJSON = analytics.preview()
+analytics.updateConsent(.denied)
+```
+
+By default consent is denied and delivery is inspection only. Preview contains
+the visitor ID. Do not log it. Set delivery to `.production` before construction
+for HTTPS uploads in release builds. Debug builds block that mode. The test
+mode `.loopback` accepts HTTP only at 127.0.0.1. Requests reject redirects,
+cookies and shared credentials. A fixed browser agent can skew OS statistics.
+
+Declare static names, paths, permitted values and metadata. Unknown events,
+fields and invalid values reject the event. Explicit metadata wins on collisions.
+Enable `.launch` or `.foreground` in `automaticEvents` and allow `/` or
+`app_started` to record those events. Foreground notifications apply on iOS
+and watchOS. A grant never replays launch. The last accepted screen supplies
+the event path until the next screen or consent change.
+
+The host owns consent and opaque UUID storage. Only use `.installation(id)`
+or `.account(id)` with separate permission. Change consent before switching
+accounts. Every change cancels delivery and clears pending events and screen
+context. Already sent bytes cannot be recalled. The server may link reused IDs.
+
+The in-memory queue expires after one hour by default and holds 100 pending
+events. The timer checks every 15 seconds. Call `flush()` for an earlier attempt.
+Delivery uses one event per request to isolate failures. Transport errors,
+408, 425, 429 and server errors back off. Other responses end the attempt.
+There is no delivery guarantee or automatic migration from legacy storage.
