@@ -23,7 +23,7 @@ final class UploaderTests: XCTestCase {
         let exp = expectation(description: "sent")
         uploader.send([samplePayload()], to: URL(string: "https://x.test")!,
                       userAgent: "UA/1.0") { success in
-            XCTAssertTrue(success)
+            XCTAssertEqual(success, .delivered)
             exp.fulfill()
         }
         wait(for: [exp], timeout: 2)
@@ -47,7 +47,7 @@ final class UploaderTests: XCTestCase {
         let exp = expectation(description: "failed")
         uploader.send([samplePayload()], to: URL(string: "https://x.test")!,
                       userAgent: "UA/1.0") { success in
-            XCTAssertFalse(success)
+            XCTAssertEqual(success, .retry)
             exp.fulfill()
         }
         wait(for: [exp], timeout: 2)
