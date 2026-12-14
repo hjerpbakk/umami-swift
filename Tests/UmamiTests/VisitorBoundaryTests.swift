@@ -148,8 +148,6 @@ final class VisitorBoundaryTests: XCTestCase {
                                 defaults: makeDefaults(), uploader: uploader)
         client.track("home_view")
         client.setVisitorID(accountA)
-        client.track("cart_add")
-        client.setVisitorID(accountB)
         flushNow(client)
 
         let sent = sentPayloads(uploader)
@@ -294,5 +292,63 @@ final class VisitorBoundaryTests: XCTestCase {
         XCTAssertEqual(sent.map { $0.payload.name ?? "" }, ["restart_anon_before"])
         XCTAssertTrue(isUUID(sent[0].payload.id))
         XCTAssertNotEqual(sent[0].payload.id, accountA)
+    }
+
+    func testEachRequestHasOneVisitor() {
+        let uploader = RecordingUploader()
+        let client = makeClient(queue: EventQueue(fileURL: tempFile(), maxSize: 500),
+                                defaults: makeDefaults(), uploader: uploader)
+        client.track("before")
+        client.setVisitorID(accountA)
+        client.track("after")
+        flushNow(client)
+        client.drainForTesting()
+        XCTAssertEqual(uploader.captured.map { $0.count }, [1, 1])
+        XCTAssertEqual(uploader.captured.last?.first?.payload.id, accountA)
+    }
+
+    func testResetDoesNotReuseEarlierTemporarySession() {
+        let uploader = RecordingUploader()
+        let client = makeClient(queue: EventQueue(fileURL: tempFile(), maxSize: 500),
+                                defaults: makeDefaults(), uploader: uploader)
+        client.track("before")
+        client.setVisitorID(nil)
+        client.track("after")
+        flushNow(client)
+        XCTAssertEqual(sentPayloads(uploader).map { $0.payload.name }, ["after"])
+    }
+
+    func testInterruptedResetCannotReloadOldSession() {
+        let file = tempFile()
+        let defaults = makeDefaults()
+        EventQueue(fileURL: file, maxSize: 10).append(Event(name: "old", data: [:]))
+        defaults.set(true, forKey: UmamiClient.resetPending)
+        let uploader = RecordingUploader()
+        let client = makeClient(queue: EventQueue(fileURL: file, maxSize: 10),
+                                defaults: defaults, uploader: uploader)
+        flushNow(client)
+        XCTAssertTrue(uploader.captured.isEmpty)
+        XCTAssertFalse(defaults.bool(forKey: UmamiClient.resetPending))
+    }
+
+    func testLateFailureCannotDelayNewAccount() {
+        final class Delayed: EventUploader {
+            var results: [(Bool) -> Void] = []
+            func send(_ payloads: [UmamiPayload], to baseURL: URL, userAgent: String,
+                      completion: @escaping (Bool) -> Void) {
+                results.append(completion)
+            }
+        }
+        let uploader = Delayed()
+        let client = UmamiClient(config: config(batchSize: 1), deviceInfo: device(), visitorId: VisitorID(),
+                                 queue: EventQueue(fileURL: tempFile(), maxSize: 10), uploader: uploader,
+                                 defaults: makeDefaults())
+        client.setVisitorID(accountA)
+        client.track("old")
+        client.setVisitorID(accountB)
+        uploader.results.first?(false)
+        client.track("new")
+        client.drainForTesting()
+        XCTAssertEqual(uploader.results.count, 2)
     }
 }

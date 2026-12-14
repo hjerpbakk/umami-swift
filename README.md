@@ -78,7 +78,7 @@ Event data values are passed as `AnalyticsValue`, which supports string, int, do
 
 After configuration and consent, call `Umami.setVisitorID(opaqueID)` to associate subsequent events with an installation or account. Use a random opaque value. Never pass an email address, username or authentication token. The app owns consent, storage, rotation and account changes. Supply the id again on each launch. Earlier events, including the launch pageview, keep the default visitor policy.
 
-Call `Umami.setVisitorID(nil)` at sign-out, even when paused. This starts a fresh temporary visitor. Changing or clearing an id discards unsent identified events. An upload already in progress can still arrive under its original id. Identified events stay in memory and disappear at process exit. Crash markers carry no visitor id and are reported under the default visitor on restart.
+Call `Umami.setVisitorID(nil)` at sign-out, even when paused. This starts a fresh temporary visitor. Each request contains one visitor. Switching accounts or clearing an id discards the entire pending queue and resets the temporary visitor. An upload already in progress can still arrive under its original id. Identified events stay in memory and disappear at process exit. Crash markers carry no visitor id and are reported under the default visitor on restart.
 
 Reusing an id can link sessions or devices. Review privacy disclosures for your own use of identifiers. The privacy and App Store guidance below assumes the default visitor policy.
 

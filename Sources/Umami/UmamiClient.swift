@@ -37,7 +37,10 @@ final class UmamiClient {
         self.uploader = uploader
         self.defaults = defaults
         self.crashMarkerURL = crashMarkerURL
+        if defaults.bool(forKey: Self.resetPending) { queue.resetVisitor(defaults: defaults) }
     }
+
+    static let resetPending = "umami.visitorResetPending"
 
     var isEnabled: Bool { EnabledFlag.get(defaults) }
 
@@ -49,9 +52,16 @@ final class UmamiClient {
         work.sync {
             let next = id.flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
             if let next { guard isEnabled, next != suppliedID else { return } }
-            queue.discardIdentifiedEvents()
+            // The first assignment leaves earlier events on their original
+            // temporary visitor. Sign-out and account switches end the session.
+            if suppliedID != nil || next == nil {
+                queue.resetVisitor(defaults: defaults)
+                flushing = false
+                visitorId = VisitorID()
+                nextAttempt = .distantPast
+                consecutiveFailures = 0
+            }
             suppliedID = next
-            visitorId = VisitorID()
             CrashWatcher.noteScreen("")
         }
     }
@@ -96,7 +106,7 @@ final class UmamiClient {
         // Bridging an app error to NSError may run arbitrary app code.
         // Discard it if the visitor changes during that conversion.
         guard isEnabled else { return }
-        let visitor = work.sync { visitorId }
+        let visitor = work.sync { (visitorId, suppliedID) }
         let prefixed = name.hasPrefix("error_") ? name : "error_" + name
         enqueue(Event(name: prefixed, data: ErrorMetadata.data(for: error)), expectedVisitor: visitor)
     }
@@ -109,10 +119,11 @@ final class UmamiClient {
         enqueue(Event(name: nil, url: path, title: title, data: data), screen: path)
     }
 
-    private func enqueue(_ event: Event, screen: String? = nil, expectedVisitor: VisitorID? = nil) {
+    private func enqueue(_ event: Event, screen: String? = nil, expectedVisitor: (VisitorID, String?)? = nil) {
         guard isEnabled else { return }
         work.async {
-            if let expectedVisitor, expectedVisitor !== self.visitorId { return }
+            if let expectedVisitor,
+               expectedVisitor.0 !== self.visitorId || expectedVisitor.1 != self.suppliedID { return }
             if let screen { CrashWatcher.noteScreen(screen) }
             var queued = event
             queued.visitorID = self.suppliedID
@@ -132,7 +143,8 @@ final class UmamiClient {
         guard isEnabled, !flushing, queue.count > 0, Date() >= nextAttempt else { return }
         let batch = queue.peekBatch(config.batchSize)
         guard !batch.isEmpty else { return }
-        let visitor = visitorId.current()
+        let session = visitorId
+        let visitor = session.current()
         let payloads = batch.map {
             PayloadBuilder.build(event: $0, config: config, device: deviceInfo, visitorId: $0.visitorID ?? visitor)
         }
@@ -141,6 +153,8 @@ final class UmamiClient {
         uploader.send(payloads, to: config.baseURL, userAgent: userAgent) { [weak self] success in
             guard let self else { return }
             self.work.async {
+                // A late response cannot throttle or finish the next session.
+                guard session === self.visitorId else { return }
                 self.flushing = false
                 if success {
                     self.queue.remove(batch)
