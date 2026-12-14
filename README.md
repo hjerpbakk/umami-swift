@@ -82,13 +82,9 @@ Error and crash reports stay just as anonymous. An error report carries only the
 
 ## App Store privacy questionnaire
 
-If you ship on the App Store, the App Privacy section comes down to three data types, all used for Analytics and nothing else:
+SwiftPM bundles `PrivacyInfo.xcprivacy` with the library. It declares app-local UserDefaults access for preferences and legacy identifier removal. The data declarations assume the default rotating visitor, ordinary product interactions, crash and handled error reporting, and server-side coarse location inference.
 
-- Usage Data, specifically Product Interaction: the launch event, screen pageviews, and custom event counts this package sends.
-- Diagnostics, specifically Crash Data: the `error_app_crashed` event with its code offsets. Add Other Diagnostic Data too if the app calls `Umami.error`.
-- Location, specifically Coarse Location: Umami derives a country from the request IP on the server and throws the address away. Apple counts a country-level lookup as coarse location, even though the app never touches CoreLocation and shows no permission prompt.
-
-For each, answer No to "linked to the user's identity" and No to "used for tracking": nothing on the device ties two sessions together, there is no IDFA or App Tracking Transparency prompt, and nothing is shared with a data broker. Leave Identifiers empty, since the visitor id is a random UUID that lives in memory and is never written to the device.
+Review the archive’s privacy report against the actual app and server. Custom data, stable identifiers, additional recipients or server enrichment may require different disclosures. The manifest cannot determine those choices for the host.
 
 ## Guides
 
